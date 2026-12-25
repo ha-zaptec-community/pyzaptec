@@ -78,9 +78,9 @@ STREAM_TRANSIENT_ERRORS: tuple[type[Exception], ...] = (
 
 
 class TLogExc(Protocol):
-    """Protocol for logging exceptions."""
+    """Protocol for exceptions that are logged and returned."""
 
-    def __call__(self, exc: Exception) -> Exception: ...  # noqa: D102 HA core ignores this, not sure how
+    def __call__(self, exc: Exception) -> Exception: ...  # noqa: D102
 
 
 class ZaptecBase(Mapping[str, TValue]):
@@ -331,8 +331,7 @@ class Installation(ZaptecBase):
         # Get the installation data
         data = await self.zaptec.request(f"installation/{self.id}")
 
-        # Remove data fields with excessive data, making it bigger than the
-        # HA database appreciates for the size of attributes.
+        # Remove data fields that contain excessively large embedded payloads.
         # NOTE: SupportGroup is a sub dict. This is not within the declared type
         supportgroup = data.get("SupportGroup")
         if supportgroup is not None and "LogoBase64" in supportgroup:
@@ -1327,7 +1326,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
                 "These installations are no longer available but remain in use: %s",
                 redact(missing_installations),
             )
-            _LOGGER.warning("To remove them, please restart the integration.")
+            _LOGGER.warning("To remove them, recreate the Zaptec client.")
 
         # Check for standalone charger or chargers that are not available any more.
         chargers = await self.request("chargers")
@@ -1337,7 +1336,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
             _LOGGER.warning(
                 "These chargers are no longer available: %s", redact(missing_chargers)
             )
-            _LOGGER.warning("To remove them, please restart the integration.")
+            _LOGGER.warning("To remove them, recreate the Zaptec client.")
 
         # Find the installation based chargers
         installation_chargers = set(

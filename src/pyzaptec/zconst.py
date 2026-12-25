@@ -17,7 +17,7 @@ type CommandType = Literal[
     "StopChargingFinal",
     "ResumeCharging",
     "DeauthorizeAndStop",
-    "AuthorizeCharge",  # Not official command, used by the integration
+    "AuthorizeCharge",  # Not official command; provided by pyzaptec
 ]
 """Approved API commands."""
 
