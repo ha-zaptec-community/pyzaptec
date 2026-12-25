@@ -1,28 +1,31 @@
-name: Release
+name: Publish to PyPI
 
 on:
   release:
-    types:
-      - published
-
-permissions: {}
+    types: [published]
 
 jobs:
-  release:
-    name: Release
+  build-and-publish:
+    name: Build and publish Python distribution
     runs-on: ubuntu-latest
+
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pyzaptec
+
     permissions:
-      contents: write
+      id-token: write  # MANDATORY for Trusted Publishing
+      contents: read
+
     steps:
       - name: Checkout the repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@v7
 
-      - name: ZIP the integration directory
-        run: |
-          cd ${{ github.workspace }}/custom_components/zaptec
-          zip zaptec.zip -r ./
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Upload the ZIP file to the release
-        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
-        with:
-          files: ${{ github.workspace }}/custom_components/zaptec/zaptec.zip
+      - name: Build the package
+        run: uv build
+
+      - name: Publish package distribution to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1.14.3

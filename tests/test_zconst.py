@@ -2,7 +2,7 @@
 
 import pytest
 
-from custom_components.zaptec.zaptec.zconst import ZCONST
+from pyzaptec.zconst import ZCONST
 
 
 @pytest.fixture(autouse=True)  # runs for every test

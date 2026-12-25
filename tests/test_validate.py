@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from custom_components.zaptec.zaptec.validate import ValidationError, validate
+from pyzaptec.validate import ValidationError, validate
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,7 +54,10 @@ def test_charger_states_validation() -> None:
 
     # check that including a state without StateId causes validation to fail
     invalid_charger_state = {"Random key": "random value", "No StateId": "missing"}
-    invalid_charger_states_response = [*valid_charger_states_response, invalid_charger_state]
+    invalid_charger_states_response = [
+        *valid_charger_states_response,
+        invalid_charger_state,
+    ]
     with pytest.raises(ValidationError):
         validate(invalid_charger_states_response, charger_states_url)
 

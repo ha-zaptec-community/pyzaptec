@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from .api import STREAM_TRANSIENT_ERRORS, Charger, Installation, Zaptec, ZaptecBase
-from .const import MISSING, RETRYABLE_HTTP_STATUSES, Missing
-from .exceptions import (
+from pyzaptec.api import STREAM_TRANSIENT_ERRORS, Charger, Installation, Zaptec, ZaptecBase
+from pyzaptec.const import MISSING, RETRYABLE_HTTP_STATUSES, Missing
+from pyzaptec.exceptions import (
     AuthenticationError,
     RequestConnectionError,
     RequestDataError,
@@ -13,9 +13,9 @@ from .exceptions import (
     RequestTimeoutError,
     ZaptecApiError,
 )
-from .redact import Redactor
-from .utils import get_ocmf_max_reader_value
-from .zconst import ZCONST
+from pyzaptec.redact import Redactor
+from pyzaptec.utils import get_ocmf_max_reader_value
+from pyzaptec.zconst import ZCONST
 
 __all__ = [
     "MISSING",

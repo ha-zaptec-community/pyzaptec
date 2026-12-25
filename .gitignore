@@ -5,23 +5,21 @@ __pycache__
 */build/*
 */dist/*
 
-# misc
+# Project development
 .coverage
 .vscode
 coverage.xml
 .ruff_cache
+.mypy_cache
 htmlcov/
 
-# Home Assistant configuration
-config/*
-!config/configuration.yaml
-
-# Windows thumbnail cache files
+# OS files
 Thumbs.db
 ehthumbs.db
 ehthumbs_vista.db
 Desktop.ini
 $RECYCLE.BIN/
+.DS_Store
 
 # Python virtual environments
 venv*/
@@ -29,8 +27,6 @@ venv*/
 /.python-version
 uv.lock
 
-# Development environments
-.devcontainer-lock.json
-
 # Zaptec files
 constant.json
+
