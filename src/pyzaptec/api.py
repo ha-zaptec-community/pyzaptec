@@ -21,7 +21,7 @@ from azure.servicebus.aio import ServiceBusClient
 from azure.servicebus.exceptions import MessageAlreadySettled, ServiceBusError
 import pydantic
 
-from .const import (
+from pyzaptec.const import (
     API_RATELIMIT_MAX_REQUEST_RATE,
     API_RATELIMIT_PERIOD,
     API_RETRIES,
@@ -40,7 +40,7 @@ from .const import (
     TOKEN_URL,
     TRUTHY,
 )
-from .exceptions import (
+from pyzaptec.exceptions import (
     AuthenticationError,
     RequestConnectionError,
     RequestDataError,
@@ -49,10 +49,10 @@ from .exceptions import (
     RequestTimeoutError,
     ZaptecApiError,
 )
-from .redact import Redactor
-from .utils import mc_nbfx_decoder, to_under
-from .validate import validate
-from .zconst import ZCONST, CommandType
+from pyzaptec.redact import Redactor
+from pyzaptec.utils import mc_nbfx_decoder, to_under
+from pyzaptec.validate import validate
+from pyzaptec.zconst import ZCONST, CommandType
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -345,7 +345,9 @@ class Installation(ZaptecBase):
     async def poll_firmware_info(self) -> None:
         """Update the installation firmware info."""
         _LOGGER.debug(
-            "Poll firmware info from %s (%s)", self.qual_id, self.zaptec.redact(self.get("Name"))
+            "Poll firmware info from %s (%s)",
+            self.qual_id,
+            self.zaptec.redact(self.get("Name")),
         )
 
         try:
@@ -390,7 +392,9 @@ class Installation(ZaptecBase):
         return data
 
     async def stream(
-        self, cb: StreamCallback | None = None, ssl_context: ssl.SSLContext | None = None
+        self,
+        cb: StreamCallback | None = None,
+        ssl_context: ssl.SSLContext | None = None,
     ) -> asyncio.Task | None:
         """Kickoff the steam in the background."""
         await self.cancel_stream()
@@ -585,7 +589,7 @@ class Installation(ZaptecBase):
 
         try:
             max_current = float(self.get("max_current", DEFAULT_MAX_CURRENT))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             max_current = DEFAULT_MAX_CURRENT
         # Make sure the arguments and values are valid
         for k, v in kwargs.items():
@@ -686,7 +690,9 @@ class Charger(ZaptecBase):
     async def poll_state(self) -> None:
         """Update the charger state."""
         _LOGGER.debug(
-            "Poll state from %s (%s)", self.qual_id, self.zaptec.redact(self.get("Name"))
+            "Poll state from %s (%s)",
+            self.qual_id,
+            self.zaptec.redact(self.get("Name")),
         )
 
         # Get the state from the charger
@@ -1005,7 +1011,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
             return None
         try:
             return max(0.0, float(value))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
     async def _request_worker(
@@ -1188,7 +1194,12 @@ class Zaptec(Mapping[str, ZaptecBase]):
                 )
 
     async def request(
-        self, url: str, *, method: str = "get", data: Any = None, base_url: str = API_URL
+        self,
+        url: str,
+        *,
+        method: str = "get",
+        data: Any = None,
+        base_url: str = API_URL,
     ) -> Any:
         """Make a request to the API."""
 

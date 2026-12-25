@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pprint import pformat
 from typing import Any, ClassVar, TypeVar, cast
 
-from .zconst import ZCONST
+from pyzaptec.zconst import ZCONST
 
 T = TypeVar("T")
 

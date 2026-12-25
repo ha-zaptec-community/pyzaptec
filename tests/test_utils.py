@@ -2,12 +2,7 @@
 
 import pytest
 
-from custom_components.zaptec.zaptec.utils import (
-    data_producer,
-    get_ocmf_max_reader_value,
-    mc_nbfx_decoder,
-    to_under,
-)
+from pyzaptec.utils import data_producer, get_ocmf_max_reader_value, mc_nbfx_decoder, to_under
 
 
 def test_utils_data_producer() -> None:

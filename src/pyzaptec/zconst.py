@@ -7,7 +7,7 @@ import json
 import logging
 from typing import Any, ClassVar, Literal
 
-from .utils import to_under
+from pyzaptec.utils import to_under
 
 _LOGGER = logging.getLogger(__name__)
 

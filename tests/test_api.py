@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, Mock
 import aiohttp
 import pytest
 
-from custom_components.zaptec.zaptec.api import Charger, Installation, Zaptec, ZaptecBase
-from custom_components.zaptec.zaptec.const import API_RETRIES
-from custom_components.zaptec.zaptec.exceptions import (
+from pyzaptec.api import Charger, Installation, Zaptec, ZaptecBase
+from pyzaptec.const import API_RETRIES
+from pyzaptec.exceptions import (
     AuthenticationError,
     RequestConnectionError,
     RequestDataError,
@@ -19,8 +19,8 @@ from custom_components.zaptec.zaptec.exceptions import (
     RequestRetryError,
     RequestTimeoutError,
 )
-from custom_components.zaptec.zaptec.redact import Redactor
-from custom_components.zaptec.zaptec.zconst import ZCONST
+from pyzaptec.redact import Redactor
+from pyzaptec.zconst import ZCONST
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -228,7 +228,10 @@ async def test_request_401_refreshes_token_then_succeeds(
     """A 401 triggers a token refresh and the request is retried."""
     payload = {"ok": "yes"}
     zap, _ = _make_zaptec(
-        [FakeResponse(HTTPStatus.UNAUTHORIZED), FakeResponse(HTTPStatus.OK, json_data=payload)]
+        [
+            FakeResponse(HTTPStatus.UNAUTHORIZED),
+            FakeResponse(HTTPStatus.OK, json_data=payload),
+        ]
     )
     refresh = AsyncMock()
     monkeypatch.setattr(zap, "_refresh_token", refresh)
@@ -272,7 +275,9 @@ async def test_request_timeout_retried_then_raises() -> None:
         HTTPStatus.GATEWAY_TIMEOUT,
     ],
 )
-async def test_request_transient_status_retries_then_succeeds(status: HTTPStatus) -> None:
+async def test_request_transient_status_retries_then_succeeds(
+    status: HTTPStatus,
+) -> None:
     """A transient server status is retried, and a later 200 is returned."""
     payload = {"value": "ok"}
     zap, session = _make_zaptec(
@@ -288,7 +293,10 @@ async def test_request_transient_status_retries_then_succeeds(status: HTTPStatus
 async def test_request_transient_status_on_post_retries() -> None:
     """Unlike 500, a transient 503 is retried even for POST (infra-level error)."""
     zap, session = _make_zaptec(
-        [FakeResponse(HTTPStatus.SERVICE_UNAVAILABLE), FakeResponse(HTTPStatus.NO_CONTENT)],
+        [
+            FakeResponse(HTTPStatus.SERVICE_UNAVAILABLE),
+            FakeResponse(HTTPStatus.NO_CONTENT),
+        ],
         max_time=0.001,
     )
     result = await zap.request("unregistered/url", method="post")
@@ -337,7 +345,7 @@ async def test_refresh_token_persistent_503_raises_request_error() -> None:
 async def test_retry_after_header_is_honored(monkeypatch: pytest.MonkeyPatch) -> None:
     """A Retry-After header sets the next backoff delay for a transient status."""
     sleep = AsyncMock()
-    monkeypatch.setattr("custom_components.zaptec.zaptec.api.asyncio.sleep", sleep)
+    monkeypatch.setattr("pyzaptec.api.asyncio.sleep", sleep)
     zap, _ = _make_zaptec(
         [
             FakeResponse(HTTPStatus.SERVICE_UNAVAILABLE, headers={"Retry-After": "2"}),
@@ -529,7 +537,9 @@ def _installation_with_charger() -> tuple[Installation, Charger]:
     return inst, charger
 
 
-def test_stream_update_routes_to_matching_charger(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stream_update_routes_to_matching_charger(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A message with a known ChargerId updates that charger."""
     # observations is populated by build(); inject it for this offline test.
     monkeypatch.setattr(ZCONST, "observations", {"1": "current"}, raising=False)
@@ -665,7 +675,9 @@ def _installation_with_session(
 
 
 @pytest.mark.asyncio
-async def test_command_posts_to_send_command_url(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_command_posts_to_send_command_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A named command resolves to its id and POSTs to SendCommand."""
     monkeypatch.setattr(ZCONST, "commands", {"restart_charger": 102}, raising=False)
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
@@ -843,7 +855,7 @@ async def test_set_three_to_one_phase_switch_current_out_of_range_raises() -> No
 async def test_poll_info_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """poll_info fetches the charger and applies the attributes."""
     # Payload validation has its own tests; bypass it here.
-    monkeypatch.setattr("custom_components.zaptec.zaptec.api.validate", Mock())
+    monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, _ = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={"Id": "c1"})])
     charger.set_attributes = Mock()
 
@@ -857,7 +869,7 @@ async def test_poll_info_falls_back_to_charger_list_on_forbidden(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A 403 on the charger endpoint falls back to the chargers list."""
-    monkeypatch.setattr("custom_components.zaptec.zaptec.api.validate", Mock())
+    monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, _ = _charger_with_session(
         [
             FakeResponse(HTTPStatus.FORBIDDEN),
@@ -884,7 +896,7 @@ async def test_poll_info_non_forbidden_error_propagates() -> None:
 async def test_poll_state_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """poll_state fetches the state list and applies the mapped attributes."""
     monkeypatch.setattr(ZCONST, "observations", {"1": "current"}, raising=False)
-    monkeypatch.setattr("custom_components.zaptec.zaptec.api.validate", Mock())
+    monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, session = _charger_with_session(
         [FakeResponse(HTTPStatus.OK, json_data=[{"StateId": "1", "ValueAsString": "5"}])]
     )
@@ -903,7 +915,7 @@ async def test_poll_state_clears_session_attribute_when_value_is_gone(
 ) -> None:
     """A session that ends clears the attribute instead of leaving it stale."""
     monkeypatch.setattr(ZCONST, "observations", {722: "ChargerCurrentUserUuid"}, raising=False)
-    monkeypatch.setattr("custom_components.zaptec.zaptec.api.validate", Mock())
+    monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, _ = _charger_with_session(
         [
             FakeResponse(
@@ -982,9 +994,11 @@ async def test_command_by_numeric_id(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_installation_poll_info_strips_logo(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_installation_poll_info_strips_logo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """poll_info removes the bulky SupportGroup logo before storing attributes."""
-    monkeypatch.setattr("custom_components.zaptec.zaptec.api.validate", Mock())
+    monkeypatch.setattr("pyzaptec.api.validate", Mock())
     inst, _ = _installation_with_session(
         [FakeResponse(HTTPStatus.OK, json_data={"SupportGroup": {"LogoBase64": "AAAA"}})]
     )

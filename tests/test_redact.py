@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.zaptec.zaptec.redact import Redactor
-from custom_components.zaptec.zaptec.zconst import ZCONST
+from pyzaptec.redact import Redactor
+from pyzaptec.zconst import ZCONST
 
 
 def test_call_no_redact_returns_original() -> None:
@@ -172,7 +172,10 @@ def test_redact_statelist_handles_unknown_key_with_value_in_need_of_redaction(
 
     unknown_stateid = 5
     obj_2 = [
-        {"StateId": unknown_stateid, "ValueAsString": "String containing this_should_be_redacted"}
+        {
+            "StateId": unknown_stateid,
+            "ValueAsString": "String containing this_should_be_redacted",
+        }
     ]
     out_2 = redactor.redact_statelist(obj_2)
 
