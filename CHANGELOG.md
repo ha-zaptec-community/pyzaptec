@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 0.8.9
 
 Migration from https://github.com/custom-components/zaptec into a separate
 package `pyzaptec`. This package only contains the API access parts of the
