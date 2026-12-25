@@ -85,17 +85,15 @@ select = [
     "ALL",
 ]
 
-# Here we specify the rules we want to ignore. Its fully possible to add more
-# rules here if necessary. If in doubt, please check the Home Assistant
-# rule list. If they use excepmt for a rule, we should use it too.
-#   https://github.com/home-assistant/core/blob/dev/pyproject.toml#L652
+# Rules ignored for this package are listed below. Some exclusions reflect
+# compatibility with the project conventions inherited from the original code.
 ignore = [
     "ARG001", # unused-argument - generic callbacks and setup methods create a lot of warnings (from tool.pylint."MESSAGES CONTROL")
     "ARG002", # Same as above
     "ANN401", # Dynamically typed expressions (typing.Any) are disallowed
     "BLE001", # Do not catch blind exception: `Exception` (from broad-except in tool.pylint."MESSAGES CONTROL")
     "COM812", # incompatible with formatter
-    "CPY001", # Missing copyright notice (not selected in HA)
+    "CPY001", # Missing copyright notice
     "D202",   # No blank lines allowed after function docstring
     "D203",   # no-blank-line-before-class (incompatible with formatter)
     "D212",   # multi-line-summary-first-line (incompatible with formatter)
@@ -119,7 +117,7 @@ ignore = [
     "TRY003", # Avoid specifying long messages outside the exception class
     "TRY400", # Use `logging.exception` instead of `logging.error`
 
-    # definitely skipped in HA, not obvious how
+    # Exception and boolean conventions for this package
     "EM101",  # Exception must not use a string literal, assign to variable first
     "EM102",  # Exception must not use an f-string literal, assign to variable first
     "FBT001", # Boolean-typed positional argument in function definition
