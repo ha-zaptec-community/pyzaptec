@@ -7,7 +7,3 @@ if [ "$1" == "--skip-api" ]; then
 fi
 # run tests with -s to display printouts and --log-cli-level to get logger output
 pytest --log-cli-level=INFO -s
-
-# generate coverage report in html and xml
-coverage html
-coverage xml
