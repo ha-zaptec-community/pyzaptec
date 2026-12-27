@@ -427,6 +427,7 @@ All package-specific exceptions inherit from `ZaptecApiError`:
 - `RequestTimeoutError`: request timeout after retries.
 - `RequestRetryError`: retries exhausted without a final HTTP error.
 - `RequestDataError`: invalid or undecodable JSON, or Pydantic validation failure.
+- `InsufficientRoleError`: the account lacks the Owner or Service role for a write.
 
 ```python
 from pyzaptec import RequestError, ZaptecApiError
