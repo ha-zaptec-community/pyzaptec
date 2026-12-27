@@ -7,6 +7,10 @@
   catches `RequestError` for HTTP 403 must also catch this.
 - **minor**: Export `has_write_role()`.
 - **patch**: `ZCONST.type_user_roles()` returns the roles in a stable order.
+- **minor**: `Charger.set_settings()` raises `ValueError` when
+  `minChargeCurrent` is below 6 A or above the maximum charge current.
+- **patch**: `Charger.set_settings()` stores accepted current limits right away,
+  instead of at the next poll.
 - **minor**: `RequestError` has `zaptec_code` and `zaptec_details` with Zaptec's
   own error code and reason, if sent.
 - **minor**: Add `ZCONST.type_error_code()` to look up the name of an error code.

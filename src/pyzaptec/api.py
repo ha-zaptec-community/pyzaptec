@@ -34,6 +34,7 @@ from pyzaptec.const import (
     CHARGER_EXCLUDES,
     CLEARABLE_OBSERVATIONS,
     DEFAULT_MAX_CURRENT,
+    DEFAULT_MIN_CURRENT,
     MAX_DEBUG_TEXT_LEN_ON_500,
     MISSING,
     RETRYABLE_HTTP_STATUSES,
@@ -826,18 +827,60 @@ class Charger(ZaptecBase):
             raise ValueError(msg)
         return False
 
+    def _check_current_limits(self, settings: dict[str, Any]) -> None:
+        """Raise ValueError if the new current limits are invalid or conflict."""
+        new_min = settings.get("minChargeCurrent")
+        new_max = settings.get("maxChargeCurrent")
+        if new_min is None and new_max is None:
+            return
+
+        # Zaptec accepts a lower value, but the portal then rejects all later changes
+        if new_min is not None and new_min < DEFAULT_MIN_CURRENT:
+            raise ValueError(f"minChargeCurrent must be at least {DEFAULT_MIN_CURRENT:g} amps")
+
+        min_current = self.get("charger_min_current") if new_min is None else new_min
+        max_current = self.get("charger_max_current") if new_max is None else new_max
+        if (
+            isinstance(min_current, (int, float))
+            and isinstance(max_current, (int, float))
+            and min_current > max_current
+        ):
+            raise ValueError(
+                f"minChargeCurrent ({min_current:g} A) cannot be higher than "
+                f"maxChargeCurrent ({max_current:g} A)"
+            )
+
     async def set_settings(self, settings: dict[str, Any]) -> Any:
-        """Set settings on the charger."""
+        """Set settings on the charger.
+
+        Raises ValueError if a setting is unknown, or if the minimum charge
+        current is below 6 A or above the maximum charge current.
+        """
 
         self._require_write_role("Setting charger parameters")
 
         if any(key not in ZCONST.update_params for key in settings):
             raise ValueError(f"Unknown setting '{settings}'")
+        self._check_current_limits(settings)
 
         _LOGGER.debug("Settings %s", settings)
-        return await self.zaptec.request(
+        result = await self.zaptec.request(
             f"chargers/{self.id}/update", method="post", data=settings
         )
+
+        # Keep the new limits, so that a next change before the next poll is
+        # checked against them
+        self.set_attributes(
+            {
+                attr: settings[key]
+                for key, attr in (
+                    ("minChargeCurrent", "charger_min_current"),
+                    ("maxChargeCurrent", "charger_max_current"),
+                )
+                if settings.get(key) is not None
+            }
+        )
+        return result
 
     async def authorize_charge(self) -> Any:
         """Authorize the charger to charge."""
