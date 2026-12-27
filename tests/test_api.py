@@ -1020,6 +1020,25 @@ async def test_poll_firmware_info_clears_all_versions_when_all_disappear() -> No
     assert charger.get("firmware_update_to_date") is None
 
 
+@pytest.mark.asyncio
+async def test_poll_firmware_info_warns_once_about_missing_fields(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The missing fields are named in a warning that isn't repeated on every poll."""
+    charger = _firmware_setup(FULL_FIRMWARE, *[{"CurrentVersion": "6.0.7"}] * 2)
+    inst = charger.zaptec["abcdef01-2345-6789-abcd-ef0123456789"]
+
+    await inst.poll_firmware_info()
+    assert "Missing firmware info" not in caplog.text
+
+    await inst.poll_firmware_info()
+    await inst.poll_firmware_info()
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [
+        f"Missing firmware info for charger {charger.qual_id}: AvailableVersion, IsUpToDate"
+    ]
+
+
 # ---------------------------------------------------------------------------
 #   Zaptec._refresh_token / login
 # ---------------------------------------------------------------------------

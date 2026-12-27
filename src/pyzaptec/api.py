@@ -251,6 +251,7 @@ class Installation(ZaptecBase):
         self._stream_task = None
         self._stream_receiver = None
         self._stream_running = False
+        self._firmware_warned: set[str] = set()
 
     async def build(self) -> None:
         """Build the installation object hierarchy."""
@@ -355,6 +356,18 @@ class Installation(ZaptecBase):
                 charger = self.zaptec.get(fm["ChargerId"])
                 if charger is None:
                     continue
+                missing = [
+                    key
+                    for key in ("CurrentVersion", "AvailableVersion", "IsUpToDate")
+                    if fm.get(key) is None
+                ]
+                if missing and charger.id not in self._firmware_warned:
+                    self._firmware_warned.add(charger.id)
+                    _LOGGER.warning(
+                        "Missing firmware info for charger %s: %s",
+                        charger.qual_id,
+                        ", ".join(missing),
+                    )
                 charger.set_attributes(
                     {
                         "firmware_current_version": fm.get("CurrentVersion"),
