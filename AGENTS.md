@@ -21,6 +21,8 @@ Zaptec cloud API.
 - Do not log credentials, access tokens, or sensitive API identifiers.
 - Human contributors remain responsible for reviewing, understanding, and
   explaining every change before submission.
+- Pay attention to the version and documentation requirements. Implement or
+  remind the user if its missing.
 
 ## Development commands
 

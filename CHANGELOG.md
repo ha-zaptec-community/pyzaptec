@@ -1,5 +1,9 @@
 # Changelog
 
+## Next version
+
+*Add pending changes to the API here*
+
 ## 0.8.9
 
 Migration from https://github.com/custom-components/zaptec into a separate
