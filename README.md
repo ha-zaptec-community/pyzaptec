@@ -299,7 +299,9 @@ Supported keys are:
 - `offlineChargePhase`
 - `meterValueInterval`
 
-Unknown keys raise `ValueError`.
+Unknown keys raise `ValueError`. So does a `minChargeCurrent` below 6 A or above
+the maximum charge current. A limit you don't pass is taken from the charger's
+last known value.
 
 The minimum and maximum values for a specific installation or charger must
 also be constrained by the charger and electrical installation configuration.

@@ -733,6 +733,77 @@ async def test_set_settings_unknown_key_raises() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("settings", "match"),
+    [
+        pytest.param({"minChargeCurrent": 5}, "at least 6", id="min_below_6"),
+        pytest.param({"minChargeCurrent": 21}, "cannot be higher", id="min_above_max"),
+        pytest.param({"maxChargeCurrent": 9}, "cannot be higher", id="max_below_min"),
+        pytest.param(
+            {"minChargeCurrent": 16, "maxChargeCurrent": 12}, "cannot be higher", id="both"
+        ),
+    ],
+)
+async def test_set_settings_invalid_current_limits_raise(
+    settings: dict[str, float], match: str
+) -> None:
+    """Invalid or conflicting current limits raise without issuing a request."""
+    charger, session = _charger_with_session([])
+    charger.set_attributes({"ChargerMinCurrent": 10, "ChargerMaxCurrent": 20})
+
+    with pytest.raises(ValueError, match=match):
+        await charger.set_settings(settings)
+    assert session.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "settings",
+    [
+        pytest.param({"minChargeCurrent": 20}, id="min_equals_max"),
+        pytest.param({"maxChargeCurrent": 10}, id="max_equals_min"),
+        pytest.param({"minChargeCurrent": 25, "maxChargeCurrent": 32}, id="both_raised"),
+    ],
+)
+async def test_set_settings_valid_current_limits(settings: dict[str, float]) -> None:
+    """Limits given together are checked against each other, not the old values."""
+    charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
+    charger.set_attributes({"ChargerMinCurrent": 10, "ChargerMaxCurrent": 20})
+
+    await charger.set_settings(settings)
+
+    assert session.calls[-1][2]["json"] == settings
+
+
+@pytest.mark.asyncio
+async def test_set_settings_checks_against_previous_change() -> None:
+    """A change is checked against the previous one, also before the next poll."""
+    charger, session = _charger_with_session(
+        [FakeResponse(HTTPStatus.OK, json_data={}), FakeResponse(HTTPStatus.OK, json_data={})]
+    )
+    charger.set_attributes({"ChargerMinCurrent": 16, "ChargerMaxCurrent": 32})
+
+    await charger.set_settings({"minChargeCurrent": 6})
+    await charger.set_settings({"maxChargeCurrent": 10})
+    calls = len(session.calls)
+
+    with pytest.raises(ValueError, match="cannot be higher"):
+        await charger.set_settings({"minChargeCurrent": 16})
+    assert len(session.calls) == calls
+
+
+@pytest.mark.asyncio
+async def test_set_settings_failed_request_keeps_old_limits() -> None:
+    """The limits are not changed when Zaptec rejects the request."""
+    charger, _ = _charger_with_session([FakeResponse(HTTPStatus.BAD_REQUEST)])
+    charger.set_attributes({"ChargerMinCurrent": 16, "ChargerMaxCurrent": 32})
+
+    with pytest.raises(RequestError):
+        await charger.set_settings({"minChargeCurrent": 6})
+    assert charger["charger_min_current"] == 16  # noqa: PLR2004
+
+
+@pytest.mark.asyncio
 async def test_authorize_charge_posts() -> None:
     """authorize_charge POSTs to the authorizecharge endpoint."""
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])

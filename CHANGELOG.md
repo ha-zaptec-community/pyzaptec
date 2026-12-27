@@ -2,6 +2,8 @@
 
 ## Next version
 
+- **minor**: `Charger.set_settings()` raises `ValueError` when
+  `minChargeCurrent` is below 6 A or above the maximum charge current.
 - **patch**: Keep the available firmware info when the API omits some of the
   fields. Missing fields are set to `None`, and a warning naming them is logged
   once per charger.
