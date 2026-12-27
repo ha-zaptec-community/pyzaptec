@@ -190,6 +190,10 @@ frequently changing charger state from less volatile account and device data:
 | Installation and charger information | 1 hour | `await zaptec.poll(ids, info=True)` |
 | Firmware information | Daily | `await zaptec.poll(installation_ids, firmware=True)` |
 
+The attributes `firmware_current_version`, `firmware_available_version` and
+`firmware_update_to_date` are normally set, but can be `None` in the rare case
+that the API omits a field.
+
 Keep the polling categories separate so a frequent state poll does not
 refetch static information. For example:
 
