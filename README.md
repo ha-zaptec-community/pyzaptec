@@ -190,6 +190,10 @@ frequently changing charger state from less volatile account and device data:
 | Installation and charger information | 1 hour | `await zaptec.poll(ids, info=True)` |
 | Firmware information | Daily | `await zaptec.poll(installation_ids, firmware=True)` |
 
+The attributes `firmware_current_version`, `firmware_available_version` and
+`firmware_update_to_date` are normally set, but can be `None` in the rare case
+that the API omits a field.
+
 Keep the polling categories separate so a frequent state poll does not
 refetch static information. For example:
 
@@ -434,7 +438,8 @@ the mappings are populated by `build()`.
 All package-specific exceptions inherit from `ZaptecApiError`:
 
 - `AuthenticationError`: username/password authentication failed.
-- `RequestError`: HTTP error response. Check `error_code`.
+- `RequestError`: HTTP error response. Check `error_code`. On HTTP 500,
+  `zaptec_code` and `zaptec_details` hold Zaptec's own error code and reason, if sent.
 - `RequestConnectionError`: connection failure after retries.
 - `RequestTimeoutError`: request timeout after retries.
 - `RequestRetryError`: retries exhausted without a final HTTP error.

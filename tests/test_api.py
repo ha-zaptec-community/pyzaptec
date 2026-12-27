@@ -105,12 +105,14 @@ class FakeResponse:
         read_data: bytes = b"",
         text_data: str = "",
         headers: dict | None = None,
+        undecodable: bool = False,
     ) -> None:
         """Store the canned response data."""
         self.status = status
         self._json_data = json_data
         self._read_data = read_data
         self._text_data = text_data
+        self._undecodable = undecodable
         self.headers = headers or {}
 
     async def json(self, content_type: str | None = None) -> object:
@@ -123,8 +125,12 @@ class FakeResponse:
         """Return the canned raw body."""
         return self._read_data
 
-    async def text(self) -> str:
-        """Return the canned text body."""
+    async def text(self, errors: str = "strict") -> str:
+        """Return the canned text body, honouring aiohttp's `errors` handling."""
+        if self._undecodable:
+            if errors == "strict":
+                raise UnicodeDecodeError("utf-8", bytes([255]), 0, 1, "invalid start byte")
+            return "�"
         return self._text_data
 
 
@@ -258,6 +264,73 @@ async def test_request_500_on_post_raises_immediately() -> None:
         await zap.request("unregistered/url", method="post")
     assert excinfo.value.error_code == HTTPStatus.INTERNAL_SERVER_ERROR
     assert len(session.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_request_500_carries_zaptec_error_code_and_details() -> None:
+    """A 500 body with Code/Details exposes both on the raised RequestError."""
+    zap, _ = _make_zaptec(
+        [
+            FakeResponse(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                text_data='{"Code":527,"Details":"Cannot update installation when using APM"}',
+            )
+        ]
+    )
+    with pytest.raises(RequestError) as excinfo:
+        await zap.request("unregistered/url", method="post")
+    assert excinfo.value.zaptec_code == 527  # noqa: PLR2004
+    assert excinfo.value.zaptec_details == "Cannot update installation when using APM"
+
+
+@pytest.mark.asyncio
+async def test_request_500_carries_code_when_details_is_null() -> None:
+    """Charger-level 500s send a null Details; the code must still come through."""
+    zap, _ = _make_zaptec(
+        [
+            FakeResponse(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                text_data='{"Code":528,"Details":null,"StackTrace":null}',
+            )
+        ]
+    )
+    with pytest.raises(RequestError) as excinfo:
+        await zap.request("unregistered/url", method="post")
+    assert excinfo.value.zaptec_code == 528  # noqa: PLR2004
+    assert excinfo.value.zaptec_details is None
+
+
+@pytest.mark.asyncio
+async def test_request_500_without_json_body_has_no_zaptec_code() -> None:
+    """A non-JSON 500 body leaves the Zaptec code unset instead of raising."""
+    zap, _ = _make_zaptec(
+        [FakeResponse(HTTPStatus.INTERNAL_SERVER_ERROR, text_data="server error")]
+    )
+    with pytest.raises(RequestError) as excinfo:
+        await zap.request("unregistered/url", method="post")
+    assert excinfo.value.zaptec_code is None
+    assert excinfo.value.zaptec_details is None
+
+
+@pytest.mark.asyncio
+async def test_request_500_with_non_object_json_has_no_zaptec_code() -> None:
+    """A JSON 500 body that isn't an object leaves the Zaptec fields unset."""
+    zap, _ = _make_zaptec([FakeResponse(HTTPStatus.INTERNAL_SERVER_ERROR, text_data="[1, 2]")])
+    with pytest.raises(RequestError) as excinfo:
+        await zap.request("unregistered/url", method="post")
+    assert excinfo.value.zaptec_code is None
+    assert excinfo.value.zaptec_details is None
+
+
+@pytest.mark.asyncio
+async def test_request_500_with_undecodable_body_still_retries_on_get() -> None:
+    """An undecodable 500 body must not escape the retry handling on a GET."""
+    zap, session = _make_zaptec(
+        [FakeResponse(HTTPStatus.INTERNAL_SERVER_ERROR, undecodable=True)], max_time=0.001
+    )
+    with pytest.raises(RequestRetryError):
+        await zap.request("unregistered/url")
+    assert len(session.calls) == API_RETRIES
 
 
 @pytest.mark.asyncio
@@ -1033,6 +1106,101 @@ async def test_poll_state_forbidden_is_ignored() -> None:
     await charger.poll_state()
 
     charger.set_attributes.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+#   Installation.poll_firmware_info
+# ---------------------------------------------------------------------------
+
+
+def _firmware_setup(*responses: dict) -> Charger:
+    """Build a registered installation and charger with canned firmware responses."""
+    inst_id = "abcdef01-2345-6789-abcd-ef0123456789"
+    zap, _ = _make_zaptec(
+        [
+            FakeResponse(HTTPStatus.OK, json_data=[{"ChargerId": "c1", **response}])
+            for response in responses
+        ]
+    )
+    inst = Installation({"Id": inst_id}, zap)
+    charger = Charger({"Id": "c1"}, zap)
+    zap.register(inst_id, inst)
+    zap.register("c1", charger)
+    return charger
+
+
+FULL_FIRMWARE = {"CurrentVersion": "6.0.6", "AvailableVersion": "6.0.7", "IsUpToDate": False}
+
+
+@pytest.mark.asyncio
+async def test_poll_firmware_info_keeps_current_version_when_others_missing() -> None:
+    """A charger reporting only its current version keeps that version (custom-components/zaptec#448)."""
+    charger = _firmware_setup({"CurrentVersion": "6.0.7", "DeviceType": 4})
+
+    await charger.zaptec["abcdef01-2345-6789-abcd-ef0123456789"].poll_firmware_info()
+
+    assert charger.get("firmware_current_version") == "6.0.7"
+    assert charger.get("firmware_available_version") is None
+    assert charger.get("firmware_update_to_date") is None
+
+
+@pytest.mark.asyncio
+async def test_poll_firmware_info_clears_available_version_when_it_disappears() -> None:
+    """A version the API stops reporting doesn't stay stale."""
+    charger = _firmware_setup(FULL_FIRMWARE, {"CurrentVersion": "6.0.7"})
+    inst = charger.zaptec["abcdef01-2345-6789-abcd-ef0123456789"]
+
+    await inst.poll_firmware_info()
+    assert charger.get("firmware_available_version") == "6.0.7"
+
+    await inst.poll_firmware_info()
+    assert charger.get("firmware_current_version") == "6.0.7"
+    assert charger.get("firmware_available_version") is None
+
+
+@pytest.mark.asyncio
+async def test_poll_firmware_info_keeps_available_version_when_current_missing() -> None:
+    """A charger without a current version keeps its available version (custom-components/zaptec#400)."""
+    charger = _firmware_setup({"AvailableVersion": "6.0.7"})
+
+    await charger.zaptec["abcdef01-2345-6789-abcd-ef0123456789"].poll_firmware_info()
+
+    assert charger.get("firmware_current_version") is None
+    assert charger.get("firmware_available_version") == "6.0.7"
+
+
+@pytest.mark.asyncio
+async def test_poll_firmware_info_clears_all_versions_when_all_disappear() -> None:
+    """A charger that stops reporting firmware fields doesn't keep stale versions."""
+    charger = _firmware_setup(FULL_FIRMWARE, {})
+    inst = charger.zaptec["abcdef01-2345-6789-abcd-ef0123456789"]
+
+    await inst.poll_firmware_info()
+    assert charger.get("firmware_current_version") == "6.0.6"
+
+    await inst.poll_firmware_info()
+    assert charger.get("firmware_current_version") is None
+    assert charger.get("firmware_available_version") is None
+    assert charger.get("firmware_update_to_date") is None
+
+
+@pytest.mark.asyncio
+async def test_poll_firmware_info_warns_once_about_missing_fields(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The missing fields are named in a warning that isn't repeated on every poll."""
+    charger = _firmware_setup(FULL_FIRMWARE, *[{"CurrentVersion": "6.0.7"}] * 2)
+    inst = charger.zaptec["abcdef01-2345-6789-abcd-ef0123456789"]
+
+    await inst.poll_firmware_info()
+    assert "Missing firmware info" not in caplog.text
+
+    await inst.poll_firmware_info()
+    await inst.poll_firmware_info()
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [
+        f"Missing firmware info for charger {charger.qual_id}: AvailableVersion, IsUpToDate"
+    ]
 
 
 # ---------------------------------------------------------------------------
