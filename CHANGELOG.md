@@ -2,7 +2,11 @@
 
 ## Next version
 
-*Add pending changes to the API here*
+- **patch**: Keep the available firmware info when the API omits some of the
+  fields. Missing fields are set to `None`, and a warning naming them is logged
+  once per charger.
+- **patch**: `is_command_valid()` no longer raises `TypeError` when
+  `FinalStopActive` is missing. The charger is treated as not paused.
 
 ## 0.8.9
 
