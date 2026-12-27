@@ -54,7 +54,7 @@ from pyzaptec.utils import mc_nbfx_decoder, to_under
 from pyzaptec.validate import validate
 from pyzaptec.zconst import ZCONST, CommandType
 
-_LOGGER = logging.getLogger(__name__)
+_LOGGER = logging.getLogger("pyzaptec")
 
 # API debug flags
 DEBUG_API_CALLS = True

@@ -4,12 +4,9 @@ from __future__ import annotations
 
 from collections import UserDict
 import json
-import logging
 from typing import Any, ClassVar, Literal
 
 from pyzaptec.utils import to_under
-
-_LOGGER = logging.getLogger(__name__)
 
 type CommandType = Literal[
     "RestartCharger",

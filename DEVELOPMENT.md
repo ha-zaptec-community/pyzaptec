@@ -72,12 +72,18 @@ IDs. `Zaptec.build()` downloads that response and initializes `ZCONST`.
 For diagnostics, the constants can also be exported directly:
 
 ```python
+import asyncio
 import json
 
-async with Zaptec(username, password) as zaptec:
-    await zaptec.login()
-    with open("constants.json", "w") as file:
-        json.dump(await zaptec.request("constants"), file, indent=2)
+from pyzaptec import Zaptec
+
+async def main():
+    # No username and password is needed to download the constants
+    async with Zaptec("", "") as zaptec:
+        with open("constants.json", "w") as fp:
+            json.dump(await zaptec.request("constants"), fp, indent=2)
+
+asyncio.run(main())
 ```
 
 When changing API mappings or response conversion, add focused tests for:
