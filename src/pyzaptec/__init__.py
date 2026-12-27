@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
-from pyzaptec.api import STREAM_TRANSIENT_ERRORS, Charger, Installation, Zaptec, ZaptecBase
+from pyzaptec.api import (
+    STREAM_TRANSIENT_ERRORS,
+    Charger,
+    Installation,
+    Zaptec,
+    ZaptecBase,
+    has_write_role,
+)
 from pyzaptec.const import MISSING, RETRYABLE_HTTP_STATUSES, Missing
 from pyzaptec.exceptions import (
     AuthenticationError,
+    InsufficientRoleError,
     RequestConnectionError,
     RequestDataError,
     RequestError,
@@ -25,6 +33,7 @@ __all__ = [
     "AuthenticationError",
     "Charger",
     "Installation",
+    "InsufficientRoleError",
     "Missing",
     "Redactor",
     "RequestConnectionError",
@@ -36,4 +45,5 @@ __all__ = [
     "ZaptecApiError",
     "ZaptecBase",
     "get_ocmf_max_reader_value",
+    "has_write_role",
 ]

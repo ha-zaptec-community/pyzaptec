@@ -2,6 +2,11 @@
 
 ## Next version
 
+- **minor**: Raise the new `InsufficientRoleError` before a write if the account
+  lacks the Owner or Service role. It is not a `RequestError`, so code that
+  catches `RequestError` for HTTP 403 must also catch this.
+- **minor**: Export `has_write_role()`.
+- **patch**: `ZCONST.type_user_roles()` returns the roles in a stable order.
 - **minor**: `Charger.set_settings()` raises `ValueError` when
   `minChargeCurrent` is below 6 A or above the maximum charge current.
 - **patch**: `Charger.set_settings()` stores accepted current limits right away,
