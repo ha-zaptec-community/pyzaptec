@@ -38,7 +38,8 @@ in Zaptec Portal.
 [Hellowlol](https://github.com/hellowlol) in the
 [original Zaptec Home Assistant integration](https://github.com/custom-components/zaptec).
 The library was separated from the integration so it can be used independently
-of Home Assistant.
+of Home Assistant. `pyzaptec` was extracted from the Zaptec HA integration
+by [sveinse](https://github.com/sveinse) .
 
 ## API Fair Use policy
 

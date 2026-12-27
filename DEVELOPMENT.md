@@ -13,6 +13,30 @@ The package has no integration-framework dependencies. API access code and
 package data types belong in `src/pyzaptec/`; framework-specific adapters belong
 in applications that consume `pyzaptec`.
 
+
+## Versioning
+
+- The project follow [semantic versioning](https://semver.org/). It is important
+  that the version reflects the change impact.
+- Flag the changelog entry with version change kind (major, minor, patch) so
+  its clear what version change will be required when releasing
+- Don't update the project version in a feature PR
+
+
+## Stability
+
+- Consider deprecating a feature and schedule it for later removal. Do so by
+  adding the instructions on what to remove in this file and add the info about
+  it in the changelog along with a "deprecated" flag.
+
+
+## Documentation
+
+- Update `CHANGELOG.md` and fill in a short entry of the change under "next version".
+- Document both API and behavioral changes.
+- Update the main user development manual in `README.md`.
+
+
 ## Setup
 
 The package requires Python 3.14.2 or newer.
@@ -52,6 +76,10 @@ To check without modifying files:
 The test command generates `htmlcov/` and `coverage.xml`. These generated
 reports are not required package sources.
 
+Running test and linting directly with `uv run ruff`, `uv run pytest` and
+`uv run mypy` can also be used.
+
+
 ## Logging
 
 The package uses Python logging. Useful API diagnostics are enabled by the
@@ -72,12 +100,18 @@ IDs. `Zaptec.build()` downloads that response and initializes `ZCONST`.
 For diagnostics, the constants can also be exported directly:
 
 ```python
+import asyncio
 import json
 
-async with Zaptec(username, password) as zaptec:
-    await zaptec.login()
-    with open("constants.json", "w") as file:
-        json.dump(await zaptec.request("constants"), file, indent=2)
+from pyzaptec import Zaptec
+
+async def main():
+    # No username and password is needed to download the constants
+    async with Zaptec("", "") as zaptec:
+        with open("constants.json", "w") as fp:
+            json.dump(await zaptec.request("constants"), fp, indent=2)
+
+asyncio.run(main())
 ```
 
 When changing API mappings or response conversion, add focused tests for:
