@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import UserDict
 import json
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, get_args
 
 from pyzaptec.utils import to_under
 
@@ -30,11 +30,6 @@ class ZConst(UserDict):
     mappings for various attributes in the API.
     """
 
-    observations: dict[str, int]
-    settings: dict[str, int]
-    commands: dict[str, int]
-    """Mapping of command name to command id and id to name."""
-
     update_params: ClassVar[list[str]] = [
         "maxChargeCurrent",
         "maxChargePhases",
@@ -55,55 +50,57 @@ class ZConst(UserDict):
     }
     """Mapping of charger models to device serial number prefixes."""
 
-    def get_remap(
-        self, wanted: list[str], device_types: set[str] | None = None
-    ) -> dict[str, int]:
-        """Parse the Zaptec constants and return a remap dict.
+    #
+    # ID LOOKUPS
+    # The same id can have different names on different device types. The device
+    # type is either its name ("Apollo") or its number (4).
+    #
+    def _schema_ids(self, key: str, device_type: str | int | None) -> dict[str, int] | None:
+        """Return the name to id mapping from the schema of the device type, if any."""
+        if device_type is None:
+            return None
+        for name, schema in self.get("Schema", {}).items():
+            if str(device_type) in (name, str(schema.get("DeviceType"))):
+                return schema.get(key)
+        return None
 
-        Parse the given zaptec constants record `CONST` and generate
-        a remap dict for the given `wanted` keys. If `device_types` is
-        specified, the entries for these device schemas will be merged
-        with the main remap dict.
+    def observation_names(self, device_type: str | int | None = None) -> dict[int, str]:
+        """Return a mapping of observation id to name.
 
-        Example:
-            get_remap(["Observations", "ObservationIds"], [4])
-
+        Ids that are missing from the schema of the device type get their name
+        from the global list.
         """
-        ids = {}
-        for k, v in self.items():
-            if k in wanted:
-                ids.update(v)
+        names = {v: k for k, v in self.get("Observations", {}).items()}
+        own = self._schema_ids("ObservationIds", device_type) or {}
+        names.update({v: k for k, v in own.items()})
+        return names
 
-            if device_types and k == "Schema":
-                for name, schema in v.items():
-                    for want in wanted:
-                        v2 = schema.get(want)
-                        if v2 is None:
-                            continue
-                        if name in device_types or schema.get("DeviceType") in device_types:
-                            ids.update(v2)
+    def command_names(self, device_type: str | int | None = None) -> dict[int, str]:
+        """Return a mapping of command id to name.
 
-        # make the reverse lookup
-        ids.update({v: k for k, v in ids.items()})
+        Only contains the commands of the device type. The global list is used
+        if the device type is unknown.
+        """
+        own = self._schema_ids("CommandIds", device_type)
+        commands = self.get("Commands", {}) if own is None else own
+        return {v: k for k, v in commands.items()}
+
+    def command_ids(self, device_type: str | int | None = None) -> dict[str, int]:
+        """Return a mapping of snake_case command name to id.
+
+        Contains the same commands as `command_names()`. The names in
+        `CommandType` can always be used for the commands the device type
+        supports, e.g. `restart_charger` where the schema calls it `Restart`.
+        """
+        names = self.command_names(device_type)
+        common = self.get("Commands", {})
+        ids = {
+            to_under(name): common[name]
+            for name in get_args(CommandType.__value__)
+            if common.get(name) in names
+        }
+        ids.update({to_under(name): cmdid for cmdid, name in names.items()})
         return ids
-
-    def update_ids_from_schema(self, device_types: set[str] | None) -> None:
-        """Update the id from a schema.
-
-        Read observations, settings and command ids from the
-        given device types. This is used to update the ids when the
-        schema is updated.
-        """
-
-        # Define the remaps
-        self.observations = self.get_remap(["Observations", "ObservationIds"], device_types)
-        self.settings = self.get_remap(["Settings", "SettingIds"], device_types)
-        self.commands = self.get_remap(["Commands", "CommandIds"], device_types)
-
-        # Commands can also be specified as lower case strings
-        self.commands.update(
-            {to_under(k): v for k, v in self.commands.items() if isinstance(k, str)}
-        )
 
     #
     # DATA EXTRACTION

@@ -414,9 +414,16 @@ when Zaptec returns HTTP 401.
 ```python
 from pyzaptec import ZCONST
 
-command_id = ZCONST.commands["stop_charging_final"]
-observation_name = ZCONST.observations["507"]
+command_id = ZCONST.command_ids()["stop_charging_final"]
+observation_name = ZCONST.observation_names()[507]
 device_types = ZCONST.device_types_list
+```
+
+Some IDs have a different meaning per charger type. Pass the device type to get
+the names for a specific charger:
+
+```python
+names = ZCONST.observation_names(charger["device_type"])
 ```
 
 The constants contain API enums, observation and setting IDs, command mappings,

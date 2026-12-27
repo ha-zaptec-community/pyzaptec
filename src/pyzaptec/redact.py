@@ -159,16 +159,24 @@ class Redactor:
         return obj
 
     def redact_statelist(
-        self, objs: Sequence[dict[str, str]], ctx: str = ""
-    ) -> Sequence[dict[str, str]]:
-        """Redact the special state list objects."""
+        self,
+        objs: Sequence[dict[str, Any]],
+        ctx: str = "",
+        device_type: str | int | None = None,
+    ) -> Sequence[dict[str, Any]]:
+        """Redact the special state list objects.
+
+        Set `device_type` to the charger's device type to also name the
+        observations that are specific to it.
+        """
+        names = ZCONST.observation_names(device_type)
         for obj in objs:
             for key in self.OBS_KEYS:
                 if key not in obj:
                     continue
 
                 # Get the string for the observation key
-                keyv: str = ZCONST.observations.get(obj[key], "")
+                keyv: str = names.get(obj[key], "")
                 if keyv:
                     obj[key] = f"{obj[key]} ({keyv})"
 

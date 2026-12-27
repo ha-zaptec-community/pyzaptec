@@ -19,6 +19,15 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
+- **major**: Remove `ZCONST.observations`, `ZCONST.commands`, `ZCONST.settings`,
+  `ZCONST.get_remap()` and `ZCONST.update_ids_from_schema()`. Use
+  `ZCONST.observation_names()`, `ZCONST.command_names()` and
+  `ZCONST.command_ids()`, which take an optional device type.
+- **patch**: Observations get the right name when an account has several charger
+  types.
+- **minor**: `Charger.command()` raises `ValueError` for commands that the
+  charger type does not support.
+- **minor**: `Redactor.redact_statelist()` has an optional `device_type`.
 
 ## 0.8.9
 

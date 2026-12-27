@@ -612,8 +612,8 @@ def test_stream_update_routes_to_matching_charger(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A message with a known ChargerId updates that charger."""
-    # observations is populated by build(); inject it for this offline test.
-    monkeypatch.setattr(ZCONST, "observations", {"1": "current"}, raising=False)
+    # The constants are loaded by build(); inject them for this offline test.
+    monkeypatch.setitem(ZCONST, "Observations", {"current": 1})
     inst, charger = _installation_with_charger()
     inst.stream_update({"ChargerId": "chg-1", "StateId": "1", "ValueAsString": "5"})
     charger.set_attributes.assert_called_once()
@@ -750,7 +750,7 @@ async def test_command_posts_to_send_command_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A named command resolves to its id and POSTs to SendCommand."""
-    monkeypatch.setattr(ZCONST, "commands", {"restart_charger": 102}, raising=False)
+    monkeypatch.setitem(ZCONST, "Commands", {"RestartCharger": 102})
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
 
     await charger.command("restart_charger")
@@ -758,6 +758,66 @@ async def test_command_posts_to_send_command_url(
     method, url, _ = session.calls[-1]
     assert method == "post"
     assert url.endswith("chargers/c1/SendCommand/102")
+
+
+MIXED_CONSTANTS = {
+    "Observations": {"TemperatureInternal6": 202},
+    "Commands": {"ResetPlc": 802},
+    "Schema": {
+        "Smart": {
+            "DeviceType": 1,
+            "ObservationIds": {"TemperatureInternal6": 202},
+            "CommandIds": {"ResetPlc": 802},
+        },
+        "Apollo": {
+            "DeviceType": 4,
+            "ObservationIds": {"TemperatureEMeterPhase1": 202},
+            "CommandIds": {"SetPulseInterval": 802},
+        },
+    },
+}
+"""Constants where a Pro (Smart) and a Go (Apollo) use the same ids differently."""
+
+
+@pytest.mark.asyncio
+async def test_mixed_device_types_name_their_own_observations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Pro and a Go in one installation each use their own observation names."""
+    monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
+    monkeypatch.setattr("pyzaptec.api.validate", Mock())
+    state = [{"StateId": 202, "ValueAsString": "20"}]
+    zap, _ = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data=state) for _ in range(2)])
+    inst = Installation({"Id": "i1"}, zap)
+    pro = Charger({"Id": "pro", "DeviceType": 1}, zap, inst)
+    go = Charger({"Id": "go", "DeviceType": 4}, zap, inst)
+    inst.chargers = [pro, go]
+
+    await pro.poll_state()
+    await go.poll_state()
+    assert pro["temperature_internal6"] == "20"
+    assert go["temperature_e_meter_phase1"] == "20"
+
+    inst.stream_update({"ChargerId": "pro", "StateId": 202, "ValueAsString": "21"})
+    inst.stream_update({"ChargerId": "go", "StateId": 202, "ValueAsString": "22"})
+    assert pro["temperature_internal6"] == "21"
+    assert go["temperature_e_meter_phase1"] == "22"
+    assert "temperature_e_meter_phase1" not in pro
+    assert "temperature_internal6" not in go
+
+
+@pytest.mark.asyncio
+async def test_command_of_other_device_type_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Pro command isn't sent to a Go, where the id means something else."""
+    monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
+    zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data={})])
+
+    with pytest.raises(ValueError, match="Unknown command"):
+        await Charger({"Id": "go", "DeviceType": 4}, zap).command("reset_plc")
+    assert session.calls == []
+
+    await Charger({"Id": "pro", "DeviceType": 1}, zap).command("reset_plc")
+    assert session.calls[-1][1].endswith("chargers/pro/SendCommand/802")
 
 
 @pytest.mark.asyncio
@@ -775,7 +835,7 @@ async def test_command_authorize_charge_alias() -> None:
 @pytest.mark.asyncio
 async def test_command_unknown_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unknown command raises without issuing a request."""
-    monkeypatch.setattr(ZCONST, "commands", {}, raising=False)
+    monkeypatch.setitem(ZCONST, "Commands", {})
     charger, session = _charger_with_session([])
 
     with pytest.raises(ValueError, match="Unknown command"):
@@ -1037,7 +1097,7 @@ async def test_poll_info_non_forbidden_error_propagates() -> None:
 @pytest.mark.asyncio
 async def test_poll_state_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """poll_state fetches the state list and applies the mapped attributes."""
-    monkeypatch.setattr(ZCONST, "observations", {"1": "current"}, raising=False)
+    monkeypatch.setitem(ZCONST, "Observations", {"current": 1})
     monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, session = _charger_with_session(
         [FakeResponse(HTTPStatus.OK, json_data=[{"StateId": "1", "ValueAsString": "5"}])]
@@ -1056,7 +1116,7 @@ async def test_poll_state_clears_session_attribute_when_value_is_gone(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A session that ends clears the attribute instead of leaving it stale."""
-    monkeypatch.setattr(ZCONST, "observations", {722: "ChargerCurrentUserUuid"}, raising=False)
+    monkeypatch.setitem(ZCONST, "Observations", {"ChargerCurrentUserUuid": 722})
     monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, _ = _charger_with_session(
         [
@@ -1221,7 +1281,7 @@ async def test_login_bad_credentials_raises_authentication_error() -> None:
 @pytest.mark.asyncio
 async def test_command_by_numeric_id(monkeypatch: pytest.MonkeyPatch) -> None:
     """A numeric command id is sent directly to SendCommand."""
-    monkeypatch.setattr(ZCONST, "commands", {102: "restart_charger"}, raising=False)
+    monkeypatch.setitem(ZCONST, "Commands", {"RestartCharger": 102})
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
 
     await charger.command(102)
@@ -1308,7 +1368,7 @@ async def test_build_hierarchy_handles_null_circuit_chargers() -> None:
 
 @pytest.mark.asyncio
 async def test_build_hierarchy_charger_with_device_type_survives_full_build() -> None:
-    """A hierarchy-only charger survives Zaptec.build()'s chg["DeviceType"] subscript.
+    """A hierarchy-only charger gets a DeviceType from Zaptec.build().
 
     A charger seen only via the hierarchy is never re-merged with the /chargers
     list, so its DeviceType comes solely from the hierarchy stub -- which the
@@ -1347,7 +1407,7 @@ async def test_build_hierarchy_charger_with_device_type_survives_full_build() ->
     assert zap.is_built
     charger: Charger = zap[charger_id]
     # str(val) fallback: the constants schema has no DeviceType entry here. The
-    # point is only that build() populated it at all (no KeyError on subscript).
+    # point is only that build() populated it at all.
     assert charger["DeviceType"] == "4"
 
 
@@ -1475,7 +1535,7 @@ async def test_command_blocked_for_user_only_role(
     user_roles: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A User-only role raises InsufficientRoleError without calling the API."""
-    monkeypatch.setattr(ZCONST, "commands", {"restart_charger": 102}, raising=False)
+    monkeypatch.setitem(ZCONST, "Commands", {"RestartCharger": 102})
     zap, session = _make_zaptec([])
     charger = Charger({"Id": "c1", "CurrentUserRoles": 1}, zap)
 
@@ -1489,7 +1549,7 @@ async def test_command_allowed_for_maintainer_role(
     user_roles: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A Maintainer (Service) role lets the call through to the API."""
-    monkeypatch.setattr(ZCONST, "commands", {"restart_charger": 102}, raising=False)
+    monkeypatch.setitem(ZCONST, "Commands", {"RestartCharger": 102})
     zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data={})])
     charger = Charger({"Id": "c1", "CurrentUserRoles": 4}, zap)
 
@@ -1501,7 +1561,7 @@ async def test_command_allowed_for_maintainer_role(
 @pytest.mark.asyncio
 async def test_command_allowed_when_role_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     """No CurrentUserRoles observed yet -> fall through, let the API decide."""
-    monkeypatch.setattr(ZCONST, "commands", {"restart_charger": 102}, raising=False)
+    monkeypatch.setitem(ZCONST, "Commands", {"RestartCharger": 102})
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
 
     await charger.command("restart_charger")

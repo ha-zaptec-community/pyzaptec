@@ -213,9 +213,9 @@ class ZaptecBase(Mapping[str, TValue]):
 
     @staticmethod
     def state_to_attrs(
-        data: Iterable[dict[str, str]],
+        data: Iterable[dict[str, Any]],
         key: str,
-        keydict: dict[str, str],
+        keydict: dict[int, str],
         excludes: set[str] | None = None,
     ) -> dict[str, str]:
         """Convert a list of state data into a dict of attributes.
@@ -444,9 +444,8 @@ class Installation(ZaptecBase):
             return
         if isinstance(data, dict):
             if "StateId" in data:
-                data["StateId"] = (
-                    f"{data['StateId']} ({ZCONST.observations.get(data['StateId'])})"
-                )
+                names = ZCONST.observation_names(data.get("DeviceType"))
+                data["StateId"] = f"{data['StateId']} ({names.get(data['StateId'])})"
             # Silenty delete these from logging. They are never used
             data.pop("DeviceId", None)
             data.pop("DeviceType", None)
@@ -591,7 +590,8 @@ class Installation(ZaptecBase):
             _LOGGER.warning("Got update for unknown charger, id %s", charger_id)
             return
 
-        d = ZaptecBase.state_to_attrs([data], "StateId", ZCONST.observations)
+        names = ZCONST.observation_names(charger.get("DeviceType"))
+        d = ZaptecBase.state_to_attrs([data], "StateId", names)
         charger.set_attributes(d)
 
     #   API METHODS
@@ -738,9 +738,8 @@ class Charger(ZaptecBase):
         # Get the state from the charger
         try:
             state = await self.zaptec.request(f"chargers/{self.id}/state")
-            data = self.state_to_attrs(
-                state, "StateId", ZCONST.observations, excludes=CHARGER_EXCLUDES
-            )
+            names = ZCONST.observation_names(self.get("DeviceType"))
+            data = self.state_to_attrs(state, "StateId", names, excludes=CHARGER_EXCLUDES)
             self.set_attributes(data)
         except RequestError as err:
             if err.error_code != HTTPStatus.FORBIDDEN:
@@ -771,13 +770,14 @@ class Charger(ZaptecBase):
             return await self.authorize_charge()
 
         # Look up the command and its command id
+        device_type = self.get("DeviceType")
         if isinstance(command, int):
             # If int, look up the command name
             cmdid = command
-            command = ZCONST.commands.get(cmdid)
+            command = ZCONST.command_names(device_type).get(cmdid)
         else:
             # Support using the CommandName as a string
-            cmdid = ZCONST.commands.get(to_under(command))
+            cmdid = ZCONST.command_ids(device_type).get(to_under(command))
 
         # Make sure we have a valid command
         if not cmdid or not command:
@@ -1390,7 +1390,6 @@ class Zaptec(Mapping[str, ZaptecBase]):
         const: dict = await self.request("constants")
         ZCONST.clear()
         ZCONST.update(const)
-        ZCONST.update_ids_from_schema(None)
 
         # Update the redactor
         for objid, obj in self._map.items():
@@ -1473,10 +1472,6 @@ class Zaptec(Mapping[str, ZaptecBase]):
                 )
                 charger.installation = installation
                 installation.chargers.append(charger)
-
-        # Update the observation, settings and commands ids based on the
-        # discovered device types.
-        ZCONST.update_ids_from_schema({str(chg["DeviceType"]) for chg in self.chargers})
 
         self.is_built = True
 
