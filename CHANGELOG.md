@@ -19,6 +19,9 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
+- **patch**: `Charger.command()` and `is_command_valid()` also check the charger
+  state when the command is given as an API name (`StopChargingFinal`) or a
+  numeric ID (`506`). Previously only snake_case names were checked.
 
 ## 0.8.9
 

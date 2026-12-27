@@ -794,6 +794,9 @@ class Charger(ZaptecBase):
     def is_command_valid(self, command: str, raise_value_error_if_invalid: bool = False) -> bool:
         """Check if the command is valid."""
 
+        # Accept the API names too, such as StopChargingFinal
+        command = to_under(command)
+
         valid_command = True
         msg = ""
         operation_mode = final_stop_active = None
