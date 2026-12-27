@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import aiohttp
-from homeassistant.util import dt as dt_util
 import pytest
 
 from pyzaptec.api import Charger, Installation, Zaptec, ZaptecBase
@@ -74,7 +73,7 @@ async def test_get_archived_sessions_live(zaptec_username: str, zaptec_password:
         if not chargers:
             pytest.skip("Account has no chargers to test against")
 
-        now = dt_util.utcnow()
+        now = datetime.now(UTC)
         page = await chargers[0].get_archived_sessions(
             from_time=now - timedelta(days=730), to_time=now, page_size=5
         )
