@@ -786,6 +786,7 @@ async def test_command_state_check_applies_to_all_command_forms(
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
 
     charger.set_attributes({"ChargerOperationMode": "Disconnected", "FinalStopActive": "0"})
+    assert charger.is_command_valid(command) is False
     with pytest.raises(ValueError, match="not allowed"):
         await charger.command(command)
     assert session.calls == []
@@ -797,6 +798,7 @@ async def test_command_state_check_applies_to_all_command_forms(
         charger.set_attributes(
             {"ChargerOperationMode": "Connected_Finished", "FinalStopActive": "1"}
         )
+    assert charger.is_command_valid(command) is True
     await charger.command(command)
     assert session.calls[-1][1].endswith(f"chargers/c1/SendCommand/{command_id}")
 
