@@ -182,3 +182,24 @@ def test_redact_statelist_handles_unknown_key_with_value_in_need_of_redaction(
     assert out_2[0]["StateId"] == unknown_stateid
     assert "String containing <--" in out_2[0]["ValueAsString"]
     assert "this_should_be_redacted" not in out_2[0]["ValueAsString"]
+
+
+@pytest.mark.parametrize("state_id", [863, 864, 1140])
+def test_redact_statelist_redacts_device_specific_secrets(
+    redactor: Redactor, state_id: int
+) -> None:
+    """Secrets are redacted even if the device type's constants aren't loaded."""
+    assert state_id not in ZCONST.observations
+    out = redactor.redact_statelist([{"StateId": state_id, "ValueAsString": "my_secret"}])
+    assert "<--" in out[0]["ValueAsString"]
+    assert "my_secret" not in str(out)
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["OcppInitialChargePointPassword", "PropertyOcppDefaultIdTag", "PropertyOcppPassword"],
+)
+def test_ocpp_credentials_are_redacted(redactor: Redactor, key: str) -> None:
+    """OCPP credentials in the charger and installation info are redacted."""
+    out = redactor({"Id": "abc", key: "my_secret"})
+    assert "my_secret" not in str(out)

@@ -19,6 +19,8 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
+- **patch**: Redact OCPP passwords, authorization keys and ID tags, and the
+  Zaptec Sense PIN code.
 
 ## 0.8.9
 

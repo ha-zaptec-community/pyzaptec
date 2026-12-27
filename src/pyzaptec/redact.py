@@ -38,13 +38,26 @@ class Redactor:
         "MID",
         "Name",
         "NewChargeCard",
+        "OcppInitialChargePointPassword",
+        "OcppNativeAuthorizationKey",
+        "OcppNativeAuthorizationKeyFromZaptec",
         "PilotTestResults",
         "Pin",
+        "PinCode",
         "ProductionTestResults",
+        "PropertyOcppDefaultIdTag",
+        "PropertyOcppPassword",
         "SerialNo",
         "SupportGroup",
         "ZipCode",
     ]
+
+    # Secrets that only some device types have. ZCONST may not know their names.
+    DEVICE_SECRETS: ClassVar[dict[int, str]] = {
+        863: "OcppNativeAuthorizationKey",
+        864: "OcppNativeAuthorizationKeyFromZaptec",
+        1140: "PinCode",
+    }
 
     # Never redact these words
     NEVER_REDACT: ClassVar[list] = [
@@ -168,7 +181,9 @@ class Redactor:
                     continue
 
                 # Get the string for the observation key
-                keyv: str = ZCONST.observations.get(obj[key], "")
+                keyv: str = ZCONST.observations.get(
+                    obj[key], self.DEVICE_SECRETS.get(obj[key], "")
+                )
                 if keyv:
                     obj[key] = f"{obj[key]} ({keyv})"
 
