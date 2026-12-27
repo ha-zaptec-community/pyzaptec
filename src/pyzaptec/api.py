@@ -288,6 +288,7 @@ class Installation(ZaptecBase):
         self._stream_task = None
         self._stream_receiver = None
         self._stream_running = False
+        self._firmware_warned: set[str] = set()
 
     async def build(self) -> None:
         """Build the installation object hierarchy."""
@@ -392,24 +393,23 @@ class Installation(ZaptecBase):
                 charger = self.zaptec.get(fm["ChargerId"])
                 if charger is None:
                     continue
-                if (
-                    fm.get("CurrentVersion") is None
-                    or fm.get("AvailableVersion") is None
-                    or fm.get("IsUpToDate") is None
-                ):
-                    # If the charger is already added to the Zaptec platform but not yet
-                    # initialized, these fields are not available.
+                missing = [
+                    key
+                    for key in ("CurrentVersion", "AvailableVersion", "IsUpToDate")
+                    if fm.get(key) is None
+                ]
+                if missing and charger.id not in self._firmware_warned:
+                    self._firmware_warned.add(charger.id)
                     _LOGGER.warning(
-                        "Missing firmware info for charger %s because the charger hasn't been initialized yet. Safe to ignore.",
+                        "Missing firmware info for charger %s: %s",
                         charger.qual_id,
+                        ", ".join(missing),
                     )
-                    continue
-
                 charger.set_attributes(
                     {
-                        "firmware_current_version": fm["CurrentVersion"],
-                        "firmware_available_version": fm["AvailableVersion"],
-                        "firmware_update_to_date": fm["IsUpToDate"],
+                        "firmware_current_version": fm.get("CurrentVersion"),
+                        "firmware_available_version": fm.get("AvailableVersion"),
+                        "firmware_update_to_date": fm.get("IsUpToDate"),
                     }
                 )
         except RequestError as err:
