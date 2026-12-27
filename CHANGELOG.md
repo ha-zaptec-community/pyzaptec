@@ -19,8 +19,10 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
-- **patch**: Redact OCPP passwords, authorization keys and ID tags, and the
+- **patch**: Redact OCPP and webhook credentials, the contact email and the
   Zaptec Sense PIN code.
+- **patch**: Redact new sensitive values in the stream log, and fields given by
+  attribute name, as in `asdict()`.
 
 ## 0.8.9
 

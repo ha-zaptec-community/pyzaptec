@@ -189,7 +189,7 @@ def test_redact_statelist_redacts_device_specific_secrets(
     redactor: Redactor, state_id: int
 ) -> None:
     """Secrets are redacted even if the device type's constants aren't loaded."""
-    assert state_id not in ZCONST.observations
+    ZCONST.clear()
     out = redactor.redact_statelist([{"StateId": state_id, "ValueAsString": "my_secret"}])
     assert "<--" in out[0]["ValueAsString"]
     assert "my_secret" not in str(out)
@@ -197,9 +197,20 @@ def test_redact_statelist_redacts_device_specific_secrets(
 
 @pytest.mark.parametrize(
     "key",
-    ["OcppInitialChargePointPassword", "PropertyOcppDefaultIdTag", "PropertyOcppPassword"],
+    [
+        "ContactEmail",
+        "OcppInitialChargePointPassword",
+        "PropertyOcppDefaultIdTag",
+        "PropertyOcppPassword",
+        "WebhooksAuthPayload",
+        # Attribute names, as returned by asdict()
+        "ocpp_native_authorization_key",
+        "pin",
+        "property_ocpp_password",
+    ],
 )
-def test_ocpp_credentials_are_redacted(redactor: Redactor, key: str) -> None:
-    """OCPP credentials in the charger and installation info are redacted."""
-    out = redactor({"Id": "abc", key: "my_secret"})
+def test_secret_fields_are_redacted(redactor: Redactor, key: str) -> None:
+    """Secrets are redacted by API name and by attribute name."""
+    out = redactor({"Active": "my_value", key: "my_secret"})
+    assert out["Active"] == "my_value"
     assert "my_secret" not in str(out)

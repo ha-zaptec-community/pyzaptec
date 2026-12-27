@@ -619,6 +619,21 @@ def test_stream_update_routes_to_matching_charger(
     charger.set_attributes.assert_called_once()
 
 
+def test_stream_log_redacts_secrets(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A secret is redacted in the log the first time it is streamed."""
+    monkeypatch.setattr(ZCONST, "observations", {}, raising=False)
+    owner = SimpleNamespace(redact=Redactor(do_redact=True), show_all_updates=False)
+    inst = Installation({"Id": "inst-1"}, owner)
+    with caplog.at_level(logging.DEBUG, logger="pyzaptec"):
+        inst._stream_log({"StateId": 863, "ValueAsString": "my_secret"})  # noqa: SLF001
+        inst._stream_log({"StateId": 1, "ValueAsString": "my_value"})  # noqa: SLF001
+    assert "863 (OcppNativeAuthorizationKey)" in caplog.text
+    assert "my_secret" not in caplog.text
+    assert "my_value" in caplog.text
+
+
 def test_stream_update_unknown_charger_is_ignored() -> None:
     """A message for an unknown charger does not update anything."""
     inst, charger = _installation_with_charger()

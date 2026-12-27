@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from pprint import pformat
 from typing import Any, ClassVar, TypeVar, cast
 
+from pyzaptec.utils import to_under
 from pyzaptec.zconst import ZCONST
 
 T = TypeVar("T")
@@ -21,6 +22,7 @@ class Redactor:
         "ChargerCurrentUserUuid",
         "CircuitId",
         "City",
+        "ContactEmail",
         "DeviceId",
         "Id",
         "ID",
@@ -49,8 +51,12 @@ class Redactor:
         "PropertyOcppPassword",
         "SerialNo",
         "SupportGroup",
+        "WebhooksAuthPayload",
         "ZipCode",
     ]
+
+    # The same fields as attribute names, as returned by asdict()
+    REDACT_ATTRS: ClassVar[set[str]] = {to_under(key) for key in REDACT_KEYS}
 
     # Secrets that only some device types have. ZCONST may not know their names.
     DEVICE_SECRETS: ClassVar[dict[int, str]] = {
@@ -159,7 +165,8 @@ class Redactor:
             return self.redacts[str_obj]
 
         # Check if new redaction is needed
-        if key and key in self.REDACT_KEYS and obj and obj not in self.NEVER_REDACT:
+        sensitive = key in self.REDACT_KEYS or key in self.REDACT_ATTRS
+        if sensitive and obj and obj not in self.NEVER_REDACT:
             return self.add(str_obj, key=key, ctx=ctx)
 
         # Check if the string contains a redacted string
