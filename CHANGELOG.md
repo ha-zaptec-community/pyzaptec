@@ -2,7 +2,11 @@
 
 ## Next version
 
-*Add pending changes to the API here*
+- **minor**: Raise the new `InsufficientRoleError` before a write if the account
+  lacks the Owner or Service role. It is not a `RequestError`, so code that
+  catches `RequestError` for HTTP 403 must also catch this.
+- **minor**: Export `has_write_role()`.
+- **patch**: `ZCONST.type_user_roles()` returns the roles in a stable order.
 
 ## 0.8.9
 
