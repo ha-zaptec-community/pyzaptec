@@ -13,7 +13,7 @@ import random
 import ssl
 import time
 from types import TracebackType
-from typing import Any, ClassVar, Protocol, Self
+from typing import Any, ClassVar, Protocol, Self, cast
 
 import aiohttp
 from aiolimiter import AsyncLimiter
@@ -258,7 +258,7 @@ class ZaptecBase(Mapping[str, TValue]):
         documented anywhere, so there's no evidence for what role (if any)
         they require.
         """
-        roles = self.get("current_user_roles")
+        roles = cast(str | None, self.get("current_user_roles"))
         if has_write_role(roles) is not False:
             return
         raise InsufficientRoleError(
