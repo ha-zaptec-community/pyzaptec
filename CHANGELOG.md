@@ -7,6 +7,9 @@
   catches `RequestError` for HTTP 403 must also catch this.
 - **minor**: Export `has_write_role()`.
 - **patch**: `ZCONST.type_user_roles()` returns the roles in a stable order.
+- **minor**: `RequestError` has `zaptec_code` and `zaptec_details` with Zaptec's
+  own error code and reason, if sent.
+- **minor**: Add `ZCONST.type_error_code()` to look up the name of an error code.
 - **patch**: Keep the available firmware info when the API omits some of the
   fields. Missing fields are set to `None`, and a warning naming them is logged
   once per charger.
