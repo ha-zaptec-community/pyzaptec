@@ -332,6 +332,18 @@ The value is measured in amperes. A value of `0` forces three-phase charging;
 `32` forces one-phase charging. Values from `1` to `31` set the automatic
 switchover threshold.
 
+## Archived sessions
+
+Completed charge sessions can be fetched one page at a time. The time window
+filters on session end time, and the account needs the Owner role:
+
+```python
+page = await charger.get_archived_sessions(from_time=start, to_time=end)
+```
+
+Pass `page["cursor"]` as `cursor` to get the next page while `page["hasMore"]`
+is true.
+
 ## Authorization and local settings
 
 These methods use non-standard or undocumented Zaptec endpoints:
