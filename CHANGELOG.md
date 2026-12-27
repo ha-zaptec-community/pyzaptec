@@ -2,9 +2,10 @@
 
 ## Next version
 
-- **minor**: Add `Charger.get_archived_sessions()` to fetch completed charge
-  sessions. Requires the Owner role.
-- **minor**: `Zaptec.request()` accepts query parameters with `params`.
+- **minor**: `Charger.set_settings()` raises `ValueError` when
+  `minChargeCurrent` is below 6 A or above the maximum charge current.
+- **patch**: `Charger.set_settings()` stores accepted current limits right away,
+  instead of at the next poll.
 - **minor**: `RequestError` has `zaptec_code` and `zaptec_details` with Zaptec's
   own error code and reason, if sent.
 - **minor**: Add `ZCONST.type_error_code()` to look up the name of an error code.
@@ -13,6 +14,9 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
+- **minor**: Add `Charger.get_archived_sessions()` to fetch completed charge
+  sessions. Requires the Owner role.
+- **minor**: `Zaptec.request()` accepts query parameters with `params`.
 
 ## 0.8.9
 
