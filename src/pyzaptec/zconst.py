@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import UserDict
 import json
-from typing import Any, ClassVar, Literal, get_args
+from typing import Any, ClassVar, Literal
 
 from pyzaptec.utils import to_under
 
@@ -88,19 +88,9 @@ class ZConst(UserDict):
     def command_ids(self, device_type: str | int | None = None) -> dict[str, int]:
         """Return a mapping of snake_case command name to id.
 
-        Contains the same commands as `command_names()`. The names in
-        `CommandType` can always be used for the commands the device type
-        supports, e.g. `restart_charger` where the schema calls it `Restart`.
+        Contains the same commands as `command_names()`.
         """
-        names = self.command_names(device_type)
-        common = self.get("Commands", {})
-        ids = {
-            to_under(name): common[name]
-            for name in get_args(CommandType.__value__)
-            if common.get(name) in names
-        }
-        ids.update({to_under(name): cmdid for cmdid, name in names.items()})
-        return ids
+        return {to_under(name): cmdid for cmdid, name in self.command_names(device_type).items()}
 
     #
     # DATA EXTRACTION

@@ -781,7 +781,7 @@ class Charger(ZaptecBase):
 
         # Make sure we have a valid command
         if not cmdid or not command:
-            raise ValueError(f"Unknown command {command!r}")
+            raise ValueError(f"Unknown command {command or cmdid!r}")
 
         # Check that we can run the command at this time
         self.is_command_valid(command, raise_value_error_if_invalid=True)

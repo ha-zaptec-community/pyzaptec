@@ -615,8 +615,8 @@ def test_stream_update_routes_to_matching_charger(
     # The constants are loaded by build(); inject them for this offline test.
     monkeypatch.setitem(ZCONST, "Observations", {"current": 1})
     inst, charger = _installation_with_charger()
-    inst.stream_update({"ChargerId": "chg-1", "StateId": "1", "ValueAsString": "5"})
-    charger.set_attributes.assert_called_once()
+    inst.stream_update({"ChargerId": "chg-1", "StateId": 1, "ValueAsString": "5"})
+    charger.set_attributes.assert_called_once_with({"current": "5"})
 
 
 def test_stream_update_unknown_charger_is_ignored() -> None:
@@ -812,8 +812,11 @@ async def test_command_of_other_device_type_raises(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
     zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data={})])
 
-    with pytest.raises(ValueError, match="Unknown command"):
-        await Charger({"Id": "go", "DeviceType": 4}, zap).command("reset_plc")
+    go = Charger({"Id": "go", "DeviceType": 4}, zap)
+    with pytest.raises(ValueError, match="Unknown command 'reset_plc'"):
+        await go.command("reset_plc")
+    with pytest.raises(ValueError, match="Unknown command 805"):
+        await go.command(805)
     assert session.calls == []
 
     await Charger({"Id": "pro", "DeviceType": 1}, zap).command("reset_plc")
@@ -1100,7 +1103,7 @@ async def test_poll_state_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(ZCONST, "Observations", {"current": 1})
     monkeypatch.setattr("pyzaptec.api.validate", Mock())
     charger, session = _charger_with_session(
-        [FakeResponse(HTTPStatus.OK, json_data=[{"StateId": "1", "ValueAsString": "5"}])]
+        [FakeResponse(HTTPStatus.OK, json_data=[{"StateId": 1, "ValueAsString": "5"}])]
     )
     charger.set_attributes = Mock()
 
@@ -1108,7 +1111,7 @@ async def test_poll_state_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
 
     _, url, _ = session.calls[-1]
     assert url.endswith("chargers/c1/state")
-    charger.set_attributes.assert_called_once()
+    charger.set_attributes.assert_called_once_with({"current": "5"})
 
 
 @pytest.mark.asyncio

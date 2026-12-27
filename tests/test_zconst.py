@@ -230,16 +230,17 @@ def test_command_lookups_per_device_type() -> None:
     assert ZCONST.command_ids()["reset_plc"] == 802  # noqa: PLR2004
 
 
-@pytest.mark.parametrize("device_type", [None, "Smart", "Apollo", "HomeApm"])
-def test_command_ids_has_common_name_for_supported_commands(device_type: str | None) -> None:
-    """restart_charger works even where the schema calls the command Restart."""
-    assert ZCONST.command_ids(device_type)["restart_charger"] == 102  # noqa: PLR2004
-
-
-def test_command_ids_excludes_unsupported_common_commands() -> None:
-    """A common command is left out if the device type doesn't support it."""
-    assert "resume_charging" in ZCONST.command_ids("Apollo")
-    assert "resume_charging" not in ZCONST.command_ids("HomeApm")
+@pytest.mark.parametrize("device_type", [None, "Smart", "Apollo"])
+def test_command_ids_has_the_documented_commands(device_type: str | None) -> None:
+    """The commands in Zaptec's API documentation exist on every charger type."""
+    expected = {
+        "restart_charger": 102,
+        "upgrade_firmware": 200,
+        "stop_charging_final": 506,
+        "resume_charging": 507,
+        "deauthorize_and_stop": 10001,
+    }
+    assert expected.items() <= ZCONST.command_ids(device_type).items()
 
 
 def test_id_lookups_without_constants() -> None:

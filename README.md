@@ -279,6 +279,9 @@ returning `False`.
 stop active. It does not override another cause of a stopped charge, such as a
 zero-current limit or a vehicle schedule.
 
+`command()` raises `ValueError` for commands that the charger type does not
+support.
+
 ## Charger settings
 
 Set one or more supported charger settings with
