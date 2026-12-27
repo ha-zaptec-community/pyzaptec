@@ -426,7 +426,8 @@ the mappings are populated by `build()`.
 All package-specific exceptions inherit from `ZaptecApiError`:
 
 - `AuthenticationError`: username/password authentication failed.
-- `RequestError`: HTTP error response. Check `error_code`.
+- `RequestError`: HTTP error response. Check `error_code`. On HTTP 500,
+  `zaptec_code` and `zaptec_details` hold Zaptec's own error code and reason, if sent.
 - `RequestConnectionError`: connection failure after retries.
 - `RequestTimeoutError`: request timeout after retries.
 - `RequestRetryError`: retries exhausted without a final HTTP error.
