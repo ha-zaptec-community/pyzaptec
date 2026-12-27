@@ -2,7 +2,9 @@
 
 ## Next version
 
-*Add pending changes to the API here*
+- **minor**: `RequestError` has `zaptec_code` and `zaptec_details` with Zaptec's
+  own error code and reason, if sent.
+- **minor**: Add `ZCONST.type_error_code()` to look up the name of an error code.
 
 ## 0.8.9
 
