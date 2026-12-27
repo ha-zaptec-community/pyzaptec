@@ -2,7 +2,9 @@
 
 ## Next version
 
-*Add pending changes to the API here*
+- **minor**: Add `Charger.get_archived_sessions()` to fetch completed charge
+  sessions. Requires the Owner role.
+- **minor**: `Zaptec.request()` accepts query parameters with `params`.
 
 ## 0.8.9
 

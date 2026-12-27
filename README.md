@@ -135,8 +135,8 @@ Key methods:
 - `await zaptec.login()` authenticates or refreshes the access token.
 - `await zaptec.build()` discovers and builds the installation hierarchy.
 - `await zaptec.poll(...)` polls one or more registered objects.
-- `await zaptec.request(url, method="get", data=None, base_url=...)` sends a
-  REST request using the authenticated client.
+- `await zaptec.request(url, method="get", data=None, params=None, base_url=...)`
+  sends a REST request using the authenticated client.
 
 `is_built` indicates whether `build()` has completed.
 
