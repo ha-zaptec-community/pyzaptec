@@ -42,7 +42,6 @@ class Redactor:
         "NewChargeCard",
         "OcppInitialChargePointPassword",
         "OcppNativeAuthorizationKey",
-        "OcppNativeAuthorizationKeyFromZaptec",
         "PilotTestResults",
         "Pin",
         "PinCode",
@@ -61,7 +60,6 @@ class Redactor:
     # Secrets that only some device types have. ZCONST may not know their names.
     DEVICE_SECRETS: ClassVar[dict[int, str]] = {
         863: "OcppNativeAuthorizationKey",
-        864: "OcppNativeAuthorizationKeyFromZaptec",
         1140: "PinCode",
     }
 

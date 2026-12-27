@@ -184,7 +184,7 @@ def test_redact_statelist_handles_unknown_key_with_value_in_need_of_redaction(
     assert "this_should_be_redacted" not in out_2[0]["ValueAsString"]
 
 
-@pytest.mark.parametrize("state_id", [863, 864, 1140])
+@pytest.mark.parametrize("state_id", [863, 1140])
 def test_redact_statelist_redacts_device_specific_secrets(
     redactor: Redactor, state_id: int
 ) -> None:
