@@ -811,14 +811,13 @@ def test_stream_log_names_observation_per_device_type(
 ) -> None:
     """The stream log uses the observation names of the charger's device type."""
     monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
-    owner = SimpleNamespace(redact=Redactor(do_redact=True), show_all_updates=False)
-    inst = Installation({"Id": "i1"}, owner)
+    inst = Installation({"Id": "i1"}, _fake_owner())
 
     with caplog.at_level(logging.DEBUG, logger="pyzaptec"):
         inst._stream_log({"DeviceType": 1, "StateId": 202})  # noqa: SLF001
         inst._stream_log({"DeviceType": 4, "StateId": 202})  # noqa: SLF001
 
-    pro_log, go_log = caplog.messages
+    pro_log, go_log = caplog.messages[-2:]
     assert "202 (TemperatureInternal6)" in pro_log
     assert "202 (TemperatureEMeterPhase1)" in go_log
 
