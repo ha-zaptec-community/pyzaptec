@@ -806,6 +806,23 @@ async def test_mixed_device_types_name_their_own_observations(
     assert "temperature_internal6" not in go
 
 
+def test_stream_log_names_observation_per_device_type(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stream log uses the observation names of the charger's device type."""
+    monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
+    owner = SimpleNamespace(redact=Redactor(do_redact=True), show_all_updates=False)
+    inst = Installation({"Id": "i1"}, owner)
+
+    with caplog.at_level(logging.DEBUG, logger="pyzaptec"):
+        inst._stream_log({"DeviceType": 1, "StateId": 202})  # noqa: SLF001
+        inst._stream_log({"DeviceType": 4, "StateId": 202})  # noqa: SLF001
+
+    pro_log, go_log = caplog.messages
+    assert "202 (TemperatureInternal6)" in pro_log
+    assert "202 (TemperatureEMeterPhase1)" in go_log
+
+
 @pytest.mark.asyncio
 async def test_command_of_other_device_type_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """A Pro command isn't sent to a Go, where the id means something else."""
