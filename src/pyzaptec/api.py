@@ -18,7 +18,7 @@ from typing import Any, ClassVar, Protocol, Self, cast
 
 import aiohttp
 from aiolimiter import AsyncLimiter
-from azure.servicebus.aio import ServiceBusClient
+from azure.servicebus.aio import ServiceBusClient, ServiceBusReceiver
 from azure.servicebus.exceptions import MessageAlreadySettled, ServiceBusError
 import pydantic
 
@@ -220,7 +220,7 @@ class ZaptecBase(Mapping[str, TValue]):
         key: str,
         keydict: dict[int, str],
         excludes: set[str] | None = None,
-    ) -> dict[str, str]:
+    ) -> TDict:
         """Convert a list of state data into a dict of attributes.
 
         `key` is the key that specifies the attribute name. `keydict` is a
@@ -228,7 +228,7 @@ class ZaptecBase(Mapping[str, TValue]):
         """
         if excludes is None:
             excludes = set()
-        out: dict[str, str] = {}
+        out: TDict = {}
         for item in data:
             skey = item.get(key)
             if skey is None:
@@ -289,8 +289,8 @@ class Installation(ZaptecBase):
         super().__init__(data, zaptec)
         self.connection_details = None
         self.chargers: list[Charger] = []
-        self._stream_task = None
-        self._stream_receiver = None
+        self._stream_task: asyncio.Task[None] | None = None
+        self._stream_receiver: ServiceBusReceiver | None = None
         self._stream_running = False
         self._firmware_warned: set[str] = set()
 
@@ -355,7 +355,7 @@ class Installation(ZaptecBase):
                 # Add or update the charger
                 if chgid in self.zaptec:
                     _LOGGER.debug("      Charger %s  (existing)", redact(chgid))
-                    charger: Charger = self.zaptec[chgid]
+                    charger = cast(Charger, self.zaptec[chgid])
                     charger.set_attributes(charger_item)
                 else:
                     _LOGGER.debug("      Charger %s  (adding)", redact(chgid))
@@ -485,7 +485,7 @@ class Installation(ZaptecBase):
                 f"SharedAccessKeyName={conf['Username']};"
                 f"SharedAccessKey={conf['Password']}"
             )
-            kw = {}
+            kw: dict[str, Any] = {}
             if ssl_context:
                 kw["ssl_context"] = ssl_context
             servicebus_client = ServiceBusClient.from_connection_string(conn_str=constr, **kw)
@@ -509,7 +509,7 @@ class Installation(ZaptecBase):
                         on_connect()
                     async for msg in receiver:
                         # For the exception in case it fails before setting the value
-                        binmsg = "<unknown>"
+                        binmsg = b"<unknown>"
                         try:
                             # After some blind research it seems the messages
                             # are encoded with .NET binary xml format (MC-NBFX)
@@ -591,7 +591,7 @@ class Installation(ZaptecBase):
             _LOGGER.warning("Got update for unknown charger, id %s", charger_id)
             return
 
-        names = ZCONST.observation_names(charger.get("DeviceType"))
+        names = ZCONST.observation_names(cast(str | None, charger.get("DeviceType")))
         d = ZaptecBase.state_to_attrs([data], "StateId", names)
         charger.set_attributes(d)
 
@@ -739,7 +739,7 @@ class Charger(ZaptecBase):
         # Get the state from the charger
         try:
             state = await self.zaptec.request(f"chargers/{self.id}/state")
-            names = ZCONST.observation_names(self.get("DeviceType"))
+            names = ZCONST.observation_names(cast(str | None, self.get("DeviceType")))
             data = self.state_to_attrs(state, "StateId", names, excludes=CHARGER_EXCLUDES)
             self.set_attributes(data)
         except RequestError as err:
@@ -771,11 +771,12 @@ class Charger(ZaptecBase):
             return await self.authorize_charge()
 
         # Look up the command and its command id
-        device_type = self.get("DeviceType")
+        cmdid: int | None
+        device_type = cast(str | None, self.get("DeviceType"))
         if isinstance(command, int):
             # If int, look up the command name
             cmdid = command
-            command = ZCONST.command_names(device_type).get(cmdid)
+            command = ZCONST.command_names(device_type).get(cmdid, "")
         else:
             # Support using the CommandName as a string
             cmdid = ZCONST.command_ids(device_type).get(to_under(command))
@@ -802,7 +803,7 @@ class Charger(ZaptecBase):
             return True
 
         # Accept numeric ids and API names too, such as StopChargingFinal
-        device_type = self.get("DeviceType")
+        device_type = cast(str | None, self.get("DeviceType"))
         if isinstance(command, int):
             name = to_under(ZCONST.command_names(device_type).get(command, ""))
         else:
@@ -985,7 +986,7 @@ class Charger(ZaptecBase):
 
         In Zaptec charger this is the first 3 characters in the DeviceId.
         """
-        device_id: str = self.get("DeviceId", "")
+        device_id = cast(str, self.get("DeviceId", ""))
         return device_id[0:3].upper()
 
     @property
@@ -1012,7 +1013,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
         self._password = password
         self._client = client or aiohttp.ClientSession()
         self._client_internal = client is None
-        self._token_info = {}
+        self._token_info: dict[str, Any] = {}
         self._access_token = None
         self._map: dict[str, ZaptecBase] = {}
         self._timeout = aiohttp.ClientTimeout(total=API_TIMEOUT)
@@ -1356,7 +1357,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
         """Make a request to the API."""
 
         full_url = base_url + url
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "timeout": self._timeout,
             "headers": {
                 "Authorization": f"Bearer {self._access_token}",
@@ -1477,7 +1478,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
             # Add or update the installation object.
             if instid in self:
                 _LOGGER.debug("  Installation %s  (existing)", redact(instid))
-                installation: Installation = self[instid]
+                installation = cast(Installation, self[instid])
                 installation.set_attributes(inst_item)
             else:
                 _LOGGER.debug("  Installation %s  (adding)", redact(instid))
@@ -1524,7 +1525,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
                 continue  # Skip the chargers which have already been found in installations
             if chgid in self:
                 _LOGGER.debug("  Standalone charger %s  (existing)", redact(chgid))
-                charger: Charger = self[chgid]
+                charger = cast(Charger, self[chgid])
                 charger.set_attributes(charger_item)
             else:
                 _LOGGER.debug("  Standalone charger %s  (adding)", redact(chgid))
@@ -1535,7 +1536,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
             # charger can be assosciated with the installation.
             installation_id = charger_item.get("InstallationId")
             if installation_id in self:
-                installation: Installation = self[installation_id]
+                installation = cast(Installation, self[installation_id])
                 _LOGGER.debug(
                     "Able to associate %s with %s",
                     charger.qual_id,

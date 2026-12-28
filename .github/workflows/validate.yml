@@ -55,7 +55,6 @@ jobs:
       - name: Run mypy tests
         run: |
           uv run mypy src
-        continue-on-error: true  # This is to be removed when the mypy errors have been fixed
 
   tests:
     name: Unit testing
