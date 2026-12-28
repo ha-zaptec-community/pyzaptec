@@ -14,8 +14,8 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
-- **minor**: Add `Charger.get_archived_sessions()` to fetch completed charge
-  sessions. Requires the Owner role (#12).
+- **minor**: Add `Charger.get_archived_sessions()` to iterate over completed
+  charge sessions. Requires the Owner role (#12).
 - **minor**: `Zaptec.request()` accepts query parameters with `params` (#12).
 
 ## 0.8.9

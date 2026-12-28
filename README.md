@@ -340,15 +340,19 @@ switchover threshold.
 
 ## Archived sessions
 
-Completed charge sessions can be fetched one page at a time. The time window
-filters on session end time, and the account needs the Owner role:
+`get_archived_sessions()` yields the completed charge sessions of a charger,
+oldest first. It requests more pages from Zaptec when needed:
 
 ```python
-page = await charger.get_archived_sessions(from_time=start, to_time=end)
+async for session in charger.get_archived_sessions(from_time=start, to_time=end):
+    print(session["id"], session["startDateTime"])
 ```
 
-Pass `page["cursor"]` as `cursor` to get the next page while `page["hasMore"]`
-is true.
+The time window filters on session end time. By default, `to_time` is now and
+`from_time` is 30 days before `to_time`.
+
+The account needs the Owner role on the charger. Without it, the loop raises
+`RequestError` with `error_code` 403.
 
 ## Authorization and local settings
 

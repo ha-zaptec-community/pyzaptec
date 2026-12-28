@@ -74,16 +74,13 @@ async def test_get_archived_sessions_live(zaptec_username: str, zaptec_password:
             pytest.skip("Account has no chargers to test against")
 
         now = datetime.now(UTC)
-        page = await chargers[0].get_archived_sessions(
-            from_time=now - timedelta(days=730), to_time=now, page_size=5
-        )
-        assert "sessions" in page
-        assert "hasMore" in page
-        if page["sessions"]:
-            session = page["sessions"][0]
+        async for session in chargers[0].get_archived_sessions(
+            from_time=now - timedelta(days=730)
+        ):
             assert "id" in session
             assert "startDateTime" in session
             _LOGGER.info("Sample archived session: %s", session)
+            break
 
 
 # ===========================================================================
@@ -936,50 +933,85 @@ async def test_authorize_charge_posts() -> None:
     assert url.endswith("chargers/c1/authorizecharge")
 
 
-@pytest.mark.asyncio
-async def test_get_archived_sessions_builds_params() -> None:
-    """get_archived_sessions() sends ChargerId, PageSize, From, To and Cursor as query params."""
-    payload = {"sessions": [], "cursor": None, "hasMore": False}
-    zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data=payload)])
-    charger = Charger({"Id": "charger-1"}, zap, installation=None)
-
-    result = await charger.get_archived_sessions(
-        from_time=datetime(2026, 1, 1, tzinfo=UTC),
-        to_time=datetime(2026, 1, 2, tzinfo=UTC),
-        cursor="abc",
+def _archived_page(*ids: str, cursor: str | None = None) -> FakeResponse:
+    """Return a page of archived sessions, with more pages to follow if cursor is set."""
+    sessions = [
+        {"id": i, "chargerId": "c1", "startDateTime": "2026-01-01T00:00:00Z"} for i in ids
+    ]
+    return FakeResponse(
+        HTTPStatus.OK,
+        json_data={"sessions": sessions, "cursor": cursor, "hasMore": cursor is not None},
     )
 
-    assert result == payload
-    method, url, kwargs = session.calls[0]
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_follows_cursor() -> None:
+    """All pages are fetched with the same filters, passing on the cursor."""
+    charger, session = _charger_with_session(
+        [_archived_page("s1", "s2", cursor="abc"), _archived_page("s3")]
+    )
+
+    result = [
+        s["id"]
+        async for s in charger.get_archived_sessions(
+            from_time=datetime(2026, 1, 1, tzinfo=UTC),
+            to_time=datetime(2026, 1, 2, tzinfo=UTC),
+        )
+    ]
+
+    assert result == ["s1", "s2", "s3"]
+    params = {
+        "ChargerId": "c1",
+        "PageSize": 200,
+        "From": "2026-01-01T00:00:00+00:00",
+        "To": "2026-01-02T00:00:00+00:00",
+    }
+    method, url, _ = session.calls[0]
     assert method == "get"
     assert url == "https://api.zaptec.com/api/sessions/archived"
-    assert kwargs["params"] == {
-        "ChargerId": "charger-1",
-        "PageSize": 200,
-        "From": "2026-01-01T00:00:00+00:00",
-        "To": "2026-01-02T00:00:00+00:00",
-        "Cursor": "abc",
-    }
+    assert [call[2]["params"] for call in session.calls] == [params, {**params, "Cursor": "abc"}]
 
 
 @pytest.mark.asyncio
-async def test_get_archived_sessions_omits_cursor_when_not_given() -> None:
-    """Cursor is omitted from params when not given; From/To are always sent."""
-    payload = {"sessions": [], "cursor": None, "hasMore": False}
-    zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data=payload)])
-    charger = Charger({"Id": "charger-1"}, zap, installation=None)
+async def test_get_archived_sessions_fetches_pages_when_needed() -> None:
+    """The next page isn't requested if the caller stops within the first one."""
+    charger, session = _charger_with_session([_archived_page("s1", "s2", cursor="abc")])
 
-    await charger.get_archived_sessions(
-        from_time=datetime(2026, 1, 1, tzinfo=UTC),
-        to_time=datetime(2026, 1, 2, tzinfo=UTC),
-    )
+    async for _ in charger.get_archived_sessions():
+        break
 
-    assert session.calls[0][2]["params"] == {
-        "ChargerId": "charger-1",
-        "PageSize": 200,
-        "From": "2026-01-01T00:00:00+00:00",
-        "To": "2026-01-02T00:00:00+00:00",
-    }
+    assert len(session.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_default_period() -> None:
+    """The default window is the 30 days before to_time, which defaults to now."""
+    charger, session = _charger_with_session([_archived_page()])
+
+    before = datetime.now(UTC)
+    assert [s async for s in charger.get_archived_sessions()] == []
+    after = datetime.now(UTC)
+    to_time = datetime(2026, 3, 31, tzinfo=UTC)
+    assert [s async for s in charger.get_archived_sessions(to_time=to_time)] == []
+
+    params = session.calls[0][2]["params"]
+    assert before <= datetime.fromisoformat(params["To"]) <= after
+    assert datetime.fromisoformat(params["To"]) - datetime.fromisoformat(
+        params["From"]
+    ) == timedelta(days=30)
+    assert session.calls[1][2]["params"]["From"] == "2026-03-01T00:00:00+00:00"
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_requires_owner() -> None:
+    """Zaptec's 403 for a user without the Owner role is raised to the caller."""
+    charger, session = _charger_with_session([FakeResponse(HTTPStatus.FORBIDDEN)])
+
+    with pytest.raises(RequestError) as exc_info:
+        await anext(charger.get_archived_sessions())
+
+    assert exc_info.value.error_code == HTTPStatus.FORBIDDEN
+    assert len(session.calls) == 1
 
 
 @pytest.mark.asyncio

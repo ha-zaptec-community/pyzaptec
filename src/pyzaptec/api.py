@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import aclosing
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 import itertools
 import json
@@ -23,6 +23,7 @@ from azure.servicebus.exceptions import MessageAlreadySettled, ServiceBusError
 import pydantic
 
 from pyzaptec.const import (
+    API_ARCHIVED_SESSIONS_DEFAULT_PERIOD,
     API_ARCHIVED_SESSIONS_PAGE_SIZE,
     API_RATELIMIT_MAX_REQUEST_RATE,
     API_RATELIMIT_PERIOD,
@@ -849,33 +850,37 @@ class Charger(ZaptecBase):
     async def get_archived_sessions(
         self,
         *,
-        from_time: datetime,
-        to_time: datetime,
-        cursor: str | None = None,
-        page_size: int = API_ARCHIVED_SESSIONS_PAGE_SIZE,
-    ) -> dict[str, Any]:
-        """Fetch one page of archived (completed) charge sessions for this charger.
+        from_time: datetime | None = None,
+        to_time: datetime | None = None,
+    ) -> AsyncGenerator[dict[str, Any]]:
+        """Yield the archived (completed) charge sessions of this charger, oldest first.
 
-        Wraps `GET /api/sessions/archived`, filtered to this charger and
-        ordered oldest-first by the API. `from_time`/`to_time` are required by
-        the endpoint and filter by session *end* time (not start time), so a
-        long-running session only appears once it closes within the window.
-        Returns the page as-is (`sessions`, `cursor`, `hasMore`); the caller
-        follows `cursor` while `hasMore` is true to page through the full
-        result set.
+        `from_time` and `to_time` filter by session *end* time. By default
+        they cover the last 30 days: `to_time` is now, and `from_time` is 30
+        days before `to_time`. More pages are only requested when needed.
 
-        Requires the Owner role on this charger; raises `RequestError` with
-        `error_code == HTTPStatus.FORBIDDEN` otherwise.
+        Requires the Owner role on this charger. Otherwise the first iteration
+        raises `RequestError` with `error_code == HTTPStatus.FORBIDDEN`.
         """
+        if to_time is None:
+            to_time = datetime.now(UTC)
+        if from_time is None:
+            from_time = to_time - timedelta(days=API_ARCHIVED_SESSIONS_DEFAULT_PERIOD)
+
         params: TDict = {
             "ChargerId": self.id,
-            "PageSize": page_size,
+            "PageSize": API_ARCHIVED_SESSIONS_PAGE_SIZE,
             "From": from_time.isoformat(),
             "To": to_time.isoformat(),
         }
-        if cursor is not None:
-            params["Cursor"] = cursor
-        return await self.zaptec.request("sessions/archived", params=params)
+        while True:
+            page = await self.zaptec.request("sessions/archived", params=params)
+            for session in page["sessions"]:
+                yield session
+            cursor = page.get("cursor")
+            if not page["hasMore"] or not cursor:
+                return
+            params = {**params, "Cursor": cursor}
 
     async def set_permanent_cable_lock(self, lock: bool) -> Any:
         """Set the permanent cable lock on the charger."""
