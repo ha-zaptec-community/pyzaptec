@@ -353,7 +353,8 @@ The time window filters on session end time. By default, `to_time` is now and
 `from_time` is 30 days before `to_time`.
 
 The account needs the Owner role on the charger. Without it, the loop raises
-`RequestError` with `error_code` 403.
+`InsufficientRoleError`, or `RequestError` with `error_code` 403 if the role
+isn't known yet because the charger hasn't been polled.
 
 ## Authorization and local settings
 
@@ -451,7 +452,8 @@ All package-specific exceptions inherit from `ZaptecApiError`:
 - `RequestTimeoutError`: request timeout after retries.
 - `RequestRetryError`: retries exhausted without a final HTTP error.
 - `RequestDataError`: invalid or undecodable JSON, or Pydantic validation failure.
-- `InsufficientRoleError`: the account lacks the Owner or Service role for a write.
+- `InsufficientRoleError`: the account lacks the Owner or Service role for a write,
+  or the Owner role for reading archived sessions.
 
 ```python
 from pyzaptec import RequestError, ZaptecApiError

@@ -1017,7 +1017,7 @@ async def test_get_archived_sessions_follows_cursor() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_archived_sessions_fetches_pages_when_needed() -> None:
+async def test_get_archived_sessions_stops_fetching_when_caller_stops() -> None:
     """The next page isn't requested if the caller stops within the first one."""
     charger, session = _charger_with_session([_archived_page("s1", "s2", cursor="abc")])
 
@@ -1029,26 +1029,59 @@ async def test_get_archived_sessions_fetches_pages_when_needed() -> None:
 
 @pytest.mark.asyncio
 async def test_get_archived_sessions_default_period() -> None:
-    """The default window is the 30 days before to_time, which defaults to now."""
+    """Without dates, the last 30 days are fetched."""
     charger, session = _charger_with_session([_archived_page()])
 
     before = datetime.now(UTC)
     assert [s async for s in charger.get_archived_sessions()] == []
     after = datetime.now(UTC)
-    to_time = datetime(2026, 3, 31, tzinfo=UTC)
-    assert [s async for s in charger.get_archived_sessions(to_time=to_time)] == []
 
-    params = session.calls[0][2]["params"]
-    assert before <= datetime.fromisoformat(params["To"]) <= after
-    assert datetime.fromisoformat(params["To"]) - datetime.fromisoformat(
-        params["From"]
-    ) == timedelta(days=30)
-    assert session.calls[1][2]["params"]["From"] == "2026-03-01T00:00:00+00:00"
+    _method, _url, kwargs = session.calls[0]
+    from_time = datetime.fromisoformat(kwargs["params"]["From"])
+    to_time = datetime.fromisoformat(kwargs["params"]["To"])
+    assert before <= to_time <= after
+    assert to_time - from_time == timedelta(days=30)
 
 
 @pytest.mark.asyncio
-async def test_get_archived_sessions_requires_owner() -> None:
-    """Zaptec's 403 for a user without the Owner role is raised to the caller."""
+async def test_get_archived_sessions_from_time_follows_to_time() -> None:
+    """With only to_time given, the 30 days before it are fetched."""
+    charger, session = _charger_with_session([_archived_page()])
+
+    to_time = datetime(2026, 3, 31, tzinfo=UTC)
+    assert [s async for s in charger.get_archived_sessions(to_time=to_time)] == []
+
+    _method, _url, kwargs = session.calls[0]
+    assert kwargs["params"]["From"] == "2026-03-01T00:00:00+00:00"
+    assert kwargs["params"]["To"] == "2026-03-31T00:00:00+00:00"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [1, 4], ids=["user", "maintainer"])
+async def test_get_archived_sessions_blocked_without_owner_role(
+    user_roles: None, role: int
+) -> None:
+    """A known role without Owner raises InsufficientRoleError without calling the API."""
+    zap, session = _make_zaptec([])
+    charger = Charger({"Id": "c1", "CurrentUserRoles": role}, zap)
+
+    with pytest.raises(InsufficientRoleError, match="requires the Owner role"):
+        await anext(charger.get_archived_sessions())
+    assert session.calls == []
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_allowed_for_owner_role(user_roles: None) -> None:
+    """An Owner role lets the call through to the API."""
+    zap, _ = _make_zaptec([_archived_page("s1")])
+    charger = Charger({"Id": "c1", "CurrentUserRoles": 2}, zap)
+
+    assert [s["id"] async for s in charger.get_archived_sessions()] == ["s1"]
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_unknown_role_raises_403() -> None:
+    """If the role isn't known yet, Zaptec's own 403 is raised to the caller."""
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.FORBIDDEN)])
 
     with pytest.raises(RequestError) as exc_info:

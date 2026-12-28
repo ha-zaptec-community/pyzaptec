@@ -911,8 +911,16 @@ class Charger(ZaptecBase):
         days before `to_time`. More pages are only requested when needed.
 
         Requires the Owner role on this charger. Otherwise the first iteration
-        raises `RequestError` with `error_code == HTTPStatus.FORBIDDEN`.
+        raises `InsufficientRoleError`, or `RequestError` with
+        `error_code == HTTPStatus.FORBIDDEN` if the role isn't known yet.
         """
+        roles = cast(str | None, self.get("current_user_roles"))
+        if roles is not None and "Owner" not in roles:
+            raise InsufficientRoleError(
+                f"Reading archived sessions requires the Owner role on {self.qual_id} "
+                f"(current role: {roles or 'None'})"
+            )
+
         if to_time is None:
             to_time = datetime.now(UTC)
         if from_time is None:
