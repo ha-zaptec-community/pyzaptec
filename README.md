@@ -264,8 +264,9 @@ await charger.command("restart_charger")
 await charger.command("upgrade_firmware")
 ```
 
-Command names are case-insensitive to their snake_case form. `is_command_valid()`
-checks the locally cached charger state for commands with state constraints:
+Command names can be given in snake_case or as the API name, such as
+`StopChargingFinal`. `is_command_valid()` accepts the same commands and checks
+the locally cached charger state for commands with state constraints:
 
 ```python
 if charger.is_command_valid("stop_charging_final"):
@@ -450,6 +451,7 @@ All package-specific exceptions inherit from `ZaptecApiError`:
 - `RequestTimeoutError`: request timeout after retries.
 - `RequestRetryError`: retries exhausted without a final HTTP error.
 - `RequestDataError`: invalid or undecodable JSON, or Pydantic validation failure.
+- `InsufficientRoleError`: the account lacks the Owner or Service role for a write.
 
 ```python
 from pyzaptec import RequestError, ZaptecApiError
