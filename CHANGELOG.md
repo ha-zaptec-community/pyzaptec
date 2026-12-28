@@ -31,7 +31,7 @@
 - **patch**: Observations get the right name when an account has several charger
   types.
 - **minor**: `Charger.command()` raises `ValueError` for commands that the
-  charger type does not support.
+  charger type does not support, and `is_command_valid()` returns `False`.
 - **minor**: `Redactor.redact_statelist()` has an optional `device_type`.
 
 ## 0.8.9

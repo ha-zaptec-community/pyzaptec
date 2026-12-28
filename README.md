@@ -265,8 +265,9 @@ await charger.command("upgrade_firmware")
 ```
 
 Command names can be given in snake_case or as the API name, such as
-`StopChargingFinal`. `is_command_valid()` accepts the same commands and checks
-the locally cached charger state for commands with state constraints:
+`StopChargingFinal`. `is_command_valid()` accepts the same commands. It checks
+that the charger type supports the command and, for commands with state
+constraints, the locally cached charger state:
 
 ```python
 if charger.is_command_valid("stop_charging_final"):

@@ -548,18 +548,28 @@ def _charger_with_state(
     return Charger(data, _fake_owner())
 
 
-def test_is_command_valid_unrelated_command_is_always_valid() -> None:
-    """Commands other than resume/stop are always valid (no state needed)."""
+@pytest.fixture
+def command_constants(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Load the commands used by the is_command_valid tests."""
+    commands = {"RestartCharger": 102, "StopChargingFinal": 506, "ResumeCharging": 507}
+    monkeypatch.setitem(ZCONST, "Commands", commands)
+
+
+@pytest.mark.usefixtures("command_constants")
+def test_is_command_valid_unrelated_command_needs_no_state() -> None:
+    """Supported commands other than resume/stop are valid in any state."""
     chg = _charger_with_state()
     assert chg.is_command_valid("restart_charger", raise_value_error_if_invalid=True) is True
 
 
+@pytest.mark.usefixtures("command_constants")
 def test_is_command_valid_resume_when_paused_is_valid() -> None:
     """Resume is allowed only when the charger is paused."""
     chg = _charger_with_state(operation_mode="Connected_Finished", final_stop_active="1")
     assert chg.is_command_valid("resume_charging") is True
 
 
+@pytest.mark.usefixtures("command_constants")
 def test_is_command_valid_resume_when_not_paused_is_invalid() -> None:
     """Resume is rejected when not paused, and raises when requested."""
     chg = _charger_with_state(operation_mode="Connected_Charging", final_stop_active="0")
@@ -568,24 +578,28 @@ def test_is_command_valid_resume_when_not_paused_is_invalid() -> None:
         chg.is_command_valid("resume_charging", raise_value_error_if_invalid=True)
 
 
+@pytest.mark.usefixtures("command_constants")
 def test_is_command_valid_stop_when_paused_is_invalid() -> None:
     """Stop/pause is rejected when already paused."""
     chg = _charger_with_state(operation_mode="Connected_Finished", final_stop_active="1")
     assert chg.is_command_valid("stop_charging_final") is False
 
 
+@pytest.mark.usefixtures("command_constants")
 def test_is_command_valid_stop_when_disconnected_is_invalid() -> None:
     """Stop/pause is rejected when disconnected."""
     chg = _charger_with_state(operation_mode="Disconnected", final_stop_active="0")
     assert chg.is_command_valid("stop_charging_final") is False
 
 
+@pytest.mark.usefixtures("command_constants")
 def test_is_command_valid_stop_when_charging_is_valid() -> None:
     """Stop/pause is allowed while actively charging."""
     chg = _charger_with_state(operation_mode="Connected_Charging", final_stop_active="0")
     assert chg.is_command_valid("stop_charging_final") is True
 
 
+@pytest.mark.usefixtures("command_constants")
 def test_is_command_valid_missing_final_stop_is_not_paused() -> None:
     """A missing FinalStopActive is treated as not paused instead of raising (custom-components/zaptec#458)."""
     chg = _charger_with_state(operation_mode="Connected_Finished")
@@ -837,6 +851,39 @@ async def test_command_of_other_device_type_raises(monkeypatch: pytest.MonkeyPat
 
     await Charger({"Id": "pro", "DeviceType": 1}, zap).command("reset_plc")
     assert session.calls[-1][1].endswith("chargers/pro/SendCommand/802")
+
+
+@pytest.mark.parametrize("command", ["reset_plc", "ResetPlc", 805])
+def test_is_command_valid_rejects_unsupported_command(
+    monkeypatch: pytest.MonkeyPatch, command: str | int
+) -> None:
+    """A command that the charger type doesn't have is invalid, like in command()."""
+    monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
+    go = Charger({"Id": "go", "DeviceType": 4}, _fake_owner())
+
+    assert go.is_command_valid(command) is False
+    with pytest.raises(ValueError, match=f"Unknown command {command!r}"):
+        go.is_command_valid(command, raise_value_error_if_invalid=True)
+
+
+@pytest.mark.parametrize("command", ["reset_plc", "ResetPlc", 802])
+def test_is_command_valid_accepts_supported_command(
+    monkeypatch: pytest.MonkeyPatch, command: str | int
+) -> None:
+    """A command of the charger's own type is valid."""
+    monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
+    pro = Charger({"Id": "pro", "DeviceType": 1}, _fake_owner())
+    assert pro.is_command_valid(command) is True
+
+
+@pytest.mark.parametrize("command", ["authorize_charge", "AuthorizeCharge"])
+def test_is_command_valid_accepts_authorize_charge(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """authorize_charge is valid although it isn't in Zaptec's command list."""
+    monkeypatch.setattr(ZCONST, "data", MIXED_CONSTANTS)
+    go = Charger({"Id": "go", "DeviceType": 4}, _fake_owner())
+    assert go.is_command_valid(command) is True
 
 
 @pytest.mark.asyncio

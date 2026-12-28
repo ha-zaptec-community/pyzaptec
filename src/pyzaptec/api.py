@@ -794,17 +794,26 @@ class Charger(ZaptecBase):
     def is_command_valid(
         self, command: str | int, raise_value_error_if_invalid: bool = False
     ) -> bool:
-        """Check if the command is valid."""
+        """Check if the charger type supports the command and its state allows it."""
+
+        # Provided by pyzaptec, so it's missing from Zaptec's command list
+        if command in ("authorize_charge", "AuthorizeCharge"):
+            return True
 
         # Accept numeric ids and API names too, such as StopChargingFinal
+        device_type = self.get("DeviceType")
         if isinstance(command, int):
-            command = ZCONST.command_names(self.get("DeviceType")).get(command, "")
-        command = to_under(command)
+            name = to_under(ZCONST.command_names(device_type).get(command, ""))
+        else:
+            name = to_under(command)
 
         valid_command = True
         msg = ""
         operation_mode = final_stop_active = None
-        if command in ["resume_charging", "stop_charging_final"]:
+        if name not in ZCONST.command_ids(device_type):
+            msg = f"Unknown command {command!r}"
+            valid_command = False
+        elif name in ["resume_charging", "stop_charging_final"]:
             # Pause/stop or resume charging are only allowed in certain states, see comments on
             # commands 506+507 in https://api.zaptec.com/help/index.html#/Charger/Charger_SendCommand_POST
             operation_mode = self.get("ChargerOperationMode")
@@ -814,10 +823,10 @@ class Charger(ZaptecBase):
                 and final_stop_active is not None
                 and int(final_stop_active) == 1
             )
-            if command == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
+            if name == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
                 msg = "Pause/stop charging is not allowed if charging is already paused or disconnected"
                 valid_command = False
-            elif command == "resume_charging" and not paused:
+            elif name == "resume_charging" and not paused:
                 # should also check for NextScheduleEvent, but API doc is difficult to interpret
                 msg = "Resume charging is not allowed if charger is not paused"
                 valid_command = False
