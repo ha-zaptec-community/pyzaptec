@@ -840,6 +840,43 @@ async def test_command_of_other_device_type_raises(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("command", "command_id"),
+    [
+        ("stop_charging_final", 506),
+        ("StopChargingFinal", 506),
+        (506, 506),
+        ("resume_charging", 507),
+        ("ResumeCharging", 507),
+        (507, 507),
+    ],
+)
+async def test_command_state_check_applies_to_all_command_forms(
+    monkeypatch: pytest.MonkeyPatch, command: str | int, command_id: int
+) -> None:
+    """The state check applies to snake_case names, API names and numeric ids."""
+    monkeypatch.setitem(ZCONST, "Commands", {"StopChargingFinal": 506, "ResumeCharging": 507})
+    charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
+
+    charger.set_attributes({"ChargerOperationMode": "Disconnected", "FinalStopActive": "0"})
+    assert charger.is_command_valid(command) is False
+    with pytest.raises(ValueError, match="not allowed"):
+        await charger.command(command)
+    assert session.calls == []
+
+    # Stop is allowed while charging, resume is allowed while paused
+    if command_id == 506:  # noqa: PLR2004
+        charger.set_attributes({"ChargerOperationMode": "Connected_Charging"})
+    else:
+        charger.set_attributes(
+            {"ChargerOperationMode": "Connected_Finished", "FinalStopActive": "1"}
+        )
+    assert charger.is_command_valid(command) is True
+    await charger.command(command)
+    assert session.calls[-1][1].endswith(f"chargers/c1/SendCommand/{command_id}")
+
+
+@pytest.mark.asyncio
 async def test_command_authorize_charge_alias() -> None:
     """The authorize_charge alias POSTs to the authorizecharge endpoint."""
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])

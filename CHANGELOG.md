@@ -19,6 +19,11 @@
   once per charger.
 - **patch**: `is_command_valid()` no longer raises `TypeError` when
   `FinalStopActive` is missing. The charger is treated as not paused.
+- **minor**: `is_command_valid()` also accepts numeric command IDs, such as
+  `506`. (#15)
+- **patch**: `Charger.command()` and `is_command_valid()` also check the charger
+  state when the command is given as an API name (`StopChargingFinal`) or a
+  numeric ID. Previously only snake_case names were checked. (#15)
 - **major**: Remove `ZCONST.observations`, `ZCONST.commands`, `ZCONST.settings`,
   `ZCONST.get_remap()` and `ZCONST.update_ids_from_schema()`. Use
   `ZCONST.observation_names()`, `ZCONST.command_names()` and
