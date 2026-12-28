@@ -349,8 +349,8 @@ async for session in charger.get_archived_sessions(from_time=start, to_time=end)
     print(session["id"], session["startDateTime"])
 ```
 
-The time window filters on session end time. By default, `to_time` is now and
-`from_time` is 30 days before `to_time`.
+The time window filters on session end time. Use timezone-aware datetimes. By
+default, `to_time` is now and `from_time` is 30 days before `to_time`.
 
 The account needs the Owner role on the charger. Without it, the loop raises
 `InsufficientRoleError`, or `RequestError` with `error_code` 403 if the role

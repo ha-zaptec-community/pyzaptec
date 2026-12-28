@@ -60,12 +60,10 @@ async def test_api(zaptec_username: str, zaptec_password: str) -> None:
 
 @pytest.mark.asyncio
 async def test_get_archived_sessions_live(zaptec_username: str, zaptec_password: str) -> None:
-    """Smoke-test the real field casing of /api/sessions/archived (manual, skipped in CI).
+    """Fetch a real archived session (manual, skipped in CI).
 
-    swagger.json declares this endpoint camelCase, but Zaptec endpoints actually
-    return PascalCase (see validate.py); run once against a real account to confirm
-    the casing assumed in validate.py. A 403 here means the account
-    lacks the Owner role this endpoint requires - expected, not a bug.
+    A 403 here means the account lacks the Owner role this endpoint requires -
+    expected, not a bug.
     """
     async with Zaptec(zaptec_username, zaptec_password) as zaptec:
         await zaptec.login()
@@ -977,14 +975,14 @@ async def test_authorize_charge_posts() -> None:
     assert url.endswith("chargers/c1/authorizecharge")
 
 
-def _archived_page(*ids: str, cursor: str | None = None) -> FakeResponse:
-    """Return a page of archived sessions, with more pages to follow if cursor is set."""
+def _archived_page(*ids: str, cursor: str | None = None, has_more: bool = False) -> FakeResponse:
+    """Return a page of archived sessions."""
     sessions = [
         {"id": i, "chargerId": "c1", "startDateTime": "2026-01-01T00:00:00Z"} for i in ids
     ]
     return FakeResponse(
         HTTPStatus.OK,
-        json_data={"sessions": sessions, "cursor": cursor, "hasMore": cursor is not None},
+        json_data={"sessions": sessions, "cursor": cursor, "hasMore": has_more},
     )
 
 
@@ -992,7 +990,10 @@ def _archived_page(*ids: str, cursor: str | None = None) -> FakeResponse:
 async def test_get_archived_sessions_follows_cursor() -> None:
     """All pages are fetched with the same filters, passing on the cursor."""
     charger, session = _charger_with_session(
-        [_archived_page("s1", "s2", cursor="abc"), _archived_page("s3")]
+        [
+            _archived_page("s1", "s2", cursor="abc", has_more=True),
+            _archived_page("s3", cursor="def"),
+        ]
     )
 
     result = [
@@ -1019,7 +1020,9 @@ async def test_get_archived_sessions_follows_cursor() -> None:
 @pytest.mark.asyncio
 async def test_get_archived_sessions_stops_fetching_when_caller_stops() -> None:
     """The next page isn't requested if the caller stops within the first one."""
-    charger, session = _charger_with_session([_archived_page("s1", "s2", cursor="abc")])
+    charger, session = _charger_with_session(
+        [_archived_page("s1", "s2", cursor="abc", has_more=True)]
+    )
 
     async for _ in charger.get_archived_sessions():
         break

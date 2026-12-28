@@ -906,9 +906,10 @@ class Charger(ZaptecBase):
     ) -> AsyncGenerator[dict[str, Any]]:
         """Yield the archived (completed) charge sessions of this charger, oldest first.
 
-        `from_time` and `to_time` filter by session *end* time. By default
-        they cover the last 30 days: `to_time` is now, and `from_time` is 30
-        days before `to_time`. More pages are only requested when needed.
+        `from_time` and `to_time` filter by session *end* time and should be
+        timezone-aware. By default they cover the last 30 days: `to_time` is
+        now, and `from_time` is 30 days before `to_time`. More pages are only
+        requested when needed.
 
         Requires the Owner role on this charger. Otherwise the first iteration
         raises `InsufficientRoleError`, or `RequestError` with
