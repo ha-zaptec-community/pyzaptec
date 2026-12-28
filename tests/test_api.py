@@ -776,17 +776,17 @@ async def test_command_posts_to_send_command_url(
 
 MIXED_CONSTANTS = {
     "Observations": {"TemperatureInternal6": 202},
-    "Commands": {"ResetPlc": 802},
+    "Commands": {"Unknown": 0, "ResetPlc": 802, "ClearObservationCache": 805},
     "Schema": {
         "Smart": {
             "DeviceType": 1,
             "ObservationIds": {"TemperatureInternal6": 202},
-            "CommandIds": {"ResetPlc": 802},
+            "CommandIds": {"Unknown": 0, "ResetPlc": 802, "ClearObservationCache": 805},
         },
         "Apollo": {
             "DeviceType": 4,
             "ObservationIds": {"TemperatureEMeterPhase1": 202},
-            "CommandIds": {"SetPulseInterval": 802},
+            "CommandIds": {"Unknown": 0, "SetPulseInterval": 802},
         },
     },
 }
@@ -853,7 +853,7 @@ async def test_command_of_other_device_type_raises(monkeypatch: pytest.MonkeyPat
     assert session.calls[-1][1].endswith("chargers/pro/SendCommand/802")
 
 
-@pytest.mark.parametrize("command", ["reset_plc", "ResetPlc", 805])
+@pytest.mark.parametrize("command", ["reset_plc", "ResetPlc", 805, "Unknown", "unknown", 0])
 def test_is_command_valid_rejects_unsupported_command(
     monkeypatch: pytest.MonkeyPatch, command: str | int
 ) -> None:

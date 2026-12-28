@@ -810,7 +810,7 @@ class Charger(ZaptecBase):
         valid_command = True
         msg = ""
         operation_mode = final_stop_active = None
-        if name not in ZCONST.command_ids(device_type):
+        if not ZCONST.command_ids(device_type).get(name):  # "Unknown" has id 0
             msg = f"Unknown command {command!r}"
             valid_command = False
         elif name in ["resume_charging", "stop_charging_final"]:
