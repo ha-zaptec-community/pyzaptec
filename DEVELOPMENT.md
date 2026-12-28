@@ -32,7 +32,12 @@ in applications that consume `pyzaptec`.
 
 ## Documentation
 
-- Update `CHANGELOG.md` and fill in a short entry of the change under "next version".
+- Update `CHANGELOG.md` and fill in a short entry of the change under
+  "next version".
+- Format of changelog entries:
+    **flag**: Short change text (#PR)
+  Example
+    **minor**: Added new option to read the buffer (#12)
 - Document both API and behavioral changes.
 - Update the main user development manual in `README.md`.
 
