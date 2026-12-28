@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import aclosing
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 import itertools
 import json
@@ -22,6 +23,8 @@ from azure.servicebus.exceptions import MessageAlreadySettled, ServiceBusError
 import pydantic
 
 from pyzaptec.const import (
+    API_ARCHIVED_SESSIONS_DEFAULT_PERIOD,
+    API_ARCHIVED_SESSIONS_PAGE_SIZE,
     API_RATELIMIT_MAX_REQUEST_RATE,
     API_RATELIMIT_PERIOD,
     API_RETRIES,
@@ -904,6 +907,50 @@ class Charger(ZaptecBase):
         # NOTE: Undocumented API call
         return await self.zaptec.request(f"chargers/{self.id}/authorizecharge", method="post")
 
+    async def get_archived_sessions(
+        self,
+        *,
+        from_time: datetime | None = None,
+        to_time: datetime | None = None,
+    ) -> AsyncGenerator[dict[str, Any]]:
+        """Yield the archived (completed) charge sessions of this charger, oldest first.
+
+        `from_time` and `to_time` filter by session *end* time and should be
+        timezone-aware. By default they cover the last 30 days: `to_time` is
+        now, and `from_time` is 30 days before `to_time`. More pages are only
+        requested when needed.
+
+        Requires the Owner role on this charger. Otherwise the first iteration
+        raises `InsufficientRoleError`, or `RequestError` with
+        `error_code == HTTPStatus.FORBIDDEN` if the role isn't known yet.
+        """
+        roles = cast(str | None, self.get("current_user_roles"))
+        if roles is not None and "Owner" not in roles:
+            raise InsufficientRoleError(
+                f"Reading archived sessions requires the Owner role on {self.qual_id} "
+                f"(current role: {roles or 'None'})"
+            )
+
+        if to_time is None:
+            to_time = datetime.now(UTC)
+        if from_time is None:
+            from_time = to_time - timedelta(days=API_ARCHIVED_SESSIONS_DEFAULT_PERIOD)
+
+        params: TDict = {
+            "ChargerId": self.id,
+            "PageSize": API_ARCHIVED_SESSIONS_PAGE_SIZE,
+            "From": from_time.isoformat(),
+            "To": to_time.isoformat(),
+        }
+        while True:
+            page = await self.zaptec.request("sessions/archived", params=params)
+            for session in page["sessions"]:
+                yield session
+            cursor = page.get("cursor")
+            if not page["hasMore"] or not cursor:
+                return
+            params = {**params, "Cursor": cursor}
+
     async def set_permanent_cable_lock(self, lock: bool) -> Any:
         """Set the permanent cable lock on the charger."""
         _LOGGER.debug("Set permanent cable lock %s", lock)
@@ -1305,6 +1352,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
         *,
         method: str = "get",
         data: Any = None,
+        params: dict[str, Any] | None = None,
         base_url: str = API_URL,
     ) -> Any:
         """Make a request to the API."""
@@ -1319,6 +1367,8 @@ class Zaptec(Mapping[str, ZaptecBase]):
         }
         if data is not None:
             kwargs["json"] = data
+        if params is not None:
+            kwargs["params"] = params
 
         # Run the _request_worker() in a context manager that will close the
         # generator when the context is exited, ensuring the request and
