@@ -791,8 +791,15 @@ class Charger(ZaptecBase):
         _LOGGER.debug("Command %s (%s)", command, cmdid)
         return await self.zaptec.request(f"chargers/{self.id}/SendCommand/{cmdid}", method="post")
 
-    def is_command_valid(self, command: str, raise_value_error_if_invalid: bool = False) -> bool:
+    def is_command_valid(
+        self, command: str | int, raise_value_error_if_invalid: bool = False
+    ) -> bool:
         """Check if the command is valid."""
+
+        # Accept numeric ids and API names too, such as StopChargingFinal
+        if isinstance(command, int):
+            command = ZCONST.commands.get(command, "")
+        command = to_under(command)
 
         valid_command = True
         msg = ""
