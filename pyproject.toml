@@ -66,6 +66,9 @@ exclude_lines = [
 ]
 
 [tool.mypy]
+files = [
+    "src",
+]
 mypy_path = [
     "src",
 ]
