@@ -135,8 +135,8 @@ Key methods:
 - `await zaptec.login()` authenticates or refreshes the access token.
 - `await zaptec.build()` discovers and builds the installation hierarchy.
 - `await zaptec.poll(...)` polls one or more registered objects.
-- `await zaptec.request(url, method="get", data=None, base_url=...)` sends a
-  REST request using the authenticated client.
+- `await zaptec.request(url, method="get", data=None, params=None, base_url=...)`
+  sends a REST request using the authenticated client.
 
 `is_built` indicates whether `build()` has completed.
 
@@ -264,8 +264,9 @@ await charger.command("restart_charger")
 await charger.command("upgrade_firmware")
 ```
 
-Command names are case-insensitive to their snake_case form. `is_command_valid()`
-checks the locally cached charger state for commands with state constraints:
+Command names can be given in snake_case or as the API name, such as
+`StopChargingFinal`. `is_command_valid()` accepts the same commands and checks
+the locally cached charger state for commands with state constraints:
 
 ```python
 if charger.is_command_valid("stop_charging_final"):
@@ -337,6 +338,23 @@ await installation.set_three_to_one_phase_switch_current(20)
 The value is measured in amperes. A value of `0` forces three-phase charging;
 `32` forces one-phase charging. Values from `1` to `31` set the automatic
 switchover threshold.
+
+## Archived sessions
+
+`get_archived_sessions()` yields the completed charge sessions of a charger,
+oldest first. It requests more pages from Zaptec when needed:
+
+```python
+async for session in charger.get_archived_sessions(from_time=start, to_time=end):
+    print(session["id"], session["startDateTime"])
+```
+
+The time window filters on session end time. Use timezone-aware datetimes. By
+default, `to_time` is now and `from_time` is 30 days before `to_time`.
+
+The account needs the Owner role on the charger. Without it, the loop raises
+`InsufficientRoleError`, or `RequestError` with `error_code` 403 if the role
+isn't known yet because the charger hasn't been polled.
 
 ## Authorization and local settings
 
@@ -434,7 +452,8 @@ All package-specific exceptions inherit from `ZaptecApiError`:
 - `RequestTimeoutError`: request timeout after retries.
 - `RequestRetryError`: retries exhausted without a final HTTP error.
 - `RequestDataError`: invalid or undecodable JSON, or Pydantic validation failure.
-- `InsufficientRoleError`: the account lacks the Owner or Service role for a write.
+- `InsufficientRoleError`: the account lacks the Owner or Service role for a write,
+  or the Owner role for reading archived sessions.
 
 ```python
 from pyzaptec import RequestError, ZaptecApiError

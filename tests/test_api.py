@@ -1,5 +1,6 @@
 """Tests for zaptec/api.py."""
 
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 import json
 import logging
@@ -55,6 +56,30 @@ async def test_api(zaptec_username: str, zaptec_password: str) -> None:
         # Print all the attributes.
         for obj in zaptec.objects():
             _LOGGER.info(obj.asdict())
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_live(zaptec_username: str, zaptec_password: str) -> None:
+    """Fetch a real archived session (manual, skipped in CI).
+
+    A 403 here means the account lacks the Owner role this endpoint requires -
+    expected, not a bug.
+    """
+    async with Zaptec(zaptec_username, zaptec_password) as zaptec:
+        await zaptec.login()
+        await zaptec.build()
+        chargers = list(zaptec.chargers)
+        if not chargers:
+            pytest.skip("Account has no chargers to test against")
+
+        now = datetime.now(UTC)
+        async for session in chargers[0].get_archived_sessions(
+            from_time=now - timedelta(days=730)
+        ):
+            assert "id" in session
+            assert "startDateTime" in session
+            _LOGGER.info("Sample archived session: %s", session)
+            break
 
 
 # ===========================================================================
@@ -179,6 +204,24 @@ async def test_request_ok_returns_json() -> None:
     result = await zap.request("unregistered/url")
     assert result == payload
     assert len(session.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_request_passes_params_to_session() -> None:
+    """Query params are forwarded to the underlying session.request() call."""
+    payload = {"value": "answer"}
+    zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data=payload)])
+    await zap.request("unregistered/url", params={"Foo": "bar", "PageSize": 200})
+    assert session.calls[0][2]["params"] == {"Foo": "bar", "PageSize": 200}
+
+
+@pytest.mark.asyncio
+async def test_request_omits_params_when_not_given() -> None:
+    """No params kwarg is passed to session.request() when none are given."""
+    payload = {"value": "answer"}
+    zap, session = _make_zaptec([FakeResponse(HTTPStatus.OK, json_data=payload)])
+    await zap.request("unregistered/url")
+    assert "params" not in session.calls[0][2]
 
 
 @pytest.mark.asyncio
@@ -761,6 +804,49 @@ async def test_command_posts_to_send_command_url(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("command", "command_id"),
+    [
+        ("stop_charging_final", 506),
+        ("StopChargingFinal", 506),
+        (506, 506),
+        ("resume_charging", 507),
+        ("ResumeCharging", 507),
+        (507, 507),
+    ],
+)
+async def test_command_state_check_applies_to_all_command_forms(
+    monkeypatch: pytest.MonkeyPatch, command: str | int, command_id: int
+) -> None:
+    """The state check applies to snake_case names, API names and numeric ids."""
+    commands = {
+        506: "StopChargingFinal",
+        507: "ResumeCharging",
+        "stop_charging_final": 506,
+        "resume_charging": 507,
+    }
+    monkeypatch.setattr(ZCONST, "commands", commands, raising=False)
+    charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
+
+    charger.set_attributes({"ChargerOperationMode": "Disconnected", "FinalStopActive": "0"})
+    assert charger.is_command_valid(command) is False
+    with pytest.raises(ValueError, match="not allowed"):
+        await charger.command(command)
+    assert session.calls == []
+
+    # Stop is allowed while charging, resume is allowed while paused
+    if command_id == 506:  # noqa: PLR2004
+        charger.set_attributes({"ChargerOperationMode": "Connected_Charging"})
+    else:
+        charger.set_attributes(
+            {"ChargerOperationMode": "Connected_Finished", "FinalStopActive": "1"}
+        )
+    assert charger.is_command_valid(command) is True
+    await charger.command(command)
+    assert session.calls[-1][1].endswith(f"chargers/c1/SendCommand/{command_id}")
+
+
+@pytest.mark.asyncio
 async def test_command_authorize_charge_alias() -> None:
     """The authorize_charge alias POSTs to the authorizecharge endpoint."""
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
@@ -887,6 +973,125 @@ async def test_authorize_charge_posts() -> None:
     method, url, _ = session.calls[-1]
     assert method == "post"
     assert url.endswith("chargers/c1/authorizecharge")
+
+
+def _archived_page(*ids: str, cursor: str | None = None, has_more: bool = False) -> FakeResponse:
+    """Return a page of archived sessions."""
+    sessions = [
+        {"id": i, "chargerId": "c1", "startDateTime": "2026-01-01T00:00:00Z"} for i in ids
+    ]
+    return FakeResponse(
+        HTTPStatus.OK,
+        json_data={"sessions": sessions, "cursor": cursor, "hasMore": has_more},
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_follows_cursor() -> None:
+    """All pages are fetched with the same filters, passing on the cursor."""
+    charger, session = _charger_with_session(
+        [
+            _archived_page("s1", "s2", cursor="abc", has_more=True),
+            _archived_page("s3", cursor="def"),
+        ]
+    )
+
+    result = [
+        s["id"]
+        async for s in charger.get_archived_sessions(
+            from_time=datetime(2026, 1, 1, tzinfo=UTC),
+            to_time=datetime(2026, 1, 2, tzinfo=UTC),
+        )
+    ]
+
+    assert result == ["s1", "s2", "s3"]
+    params = {
+        "ChargerId": "c1",
+        "PageSize": 200,
+        "From": "2026-01-01T00:00:00+00:00",
+        "To": "2026-01-02T00:00:00+00:00",
+    }
+    method, url, _ = session.calls[0]
+    assert method == "get"
+    assert url == "https://api.zaptec.com/api/sessions/archived"
+    assert [call[2]["params"] for call in session.calls] == [params, {**params, "Cursor": "abc"}]
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_stops_fetching_when_caller_stops() -> None:
+    """The next page isn't requested if the caller stops within the first one."""
+    charger, session = _charger_with_session(
+        [_archived_page("s1", "s2", cursor="abc", has_more=True)]
+    )
+
+    async for _ in charger.get_archived_sessions():
+        break
+
+    assert len(session.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_default_period() -> None:
+    """Without dates, the last 30 days are fetched."""
+    charger, session = _charger_with_session([_archived_page()])
+
+    before = datetime.now(UTC)
+    assert [s async for s in charger.get_archived_sessions()] == []
+    after = datetime.now(UTC)
+
+    _method, _url, kwargs = session.calls[0]
+    from_time = datetime.fromisoformat(kwargs["params"]["From"])
+    to_time = datetime.fromisoformat(kwargs["params"]["To"])
+    assert before <= to_time <= after
+    assert to_time - from_time == timedelta(days=30)
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_from_time_follows_to_time() -> None:
+    """With only to_time given, the 30 days before it are fetched."""
+    charger, session = _charger_with_session([_archived_page()])
+
+    to_time = datetime(2026, 3, 31, tzinfo=UTC)
+    assert [s async for s in charger.get_archived_sessions(to_time=to_time)] == []
+
+    _method, _url, kwargs = session.calls[0]
+    assert kwargs["params"]["From"] == "2026-03-01T00:00:00+00:00"
+    assert kwargs["params"]["To"] == "2026-03-31T00:00:00+00:00"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [1, 4], ids=["user", "maintainer"])
+async def test_get_archived_sessions_blocked_without_owner_role(
+    user_roles: None, role: int
+) -> None:
+    """A known role without Owner raises InsufficientRoleError without calling the API."""
+    zap, session = _make_zaptec([])
+    charger = Charger({"Id": "c1", "CurrentUserRoles": role}, zap)
+
+    with pytest.raises(InsufficientRoleError, match="requires the Owner role"):
+        await anext(charger.get_archived_sessions())
+    assert session.calls == []
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_allowed_for_owner_role(user_roles: None) -> None:
+    """An Owner role lets the call through to the API."""
+    zap, _ = _make_zaptec([_archived_page("s1")])
+    charger = Charger({"Id": "c1", "CurrentUserRoles": 2}, zap)
+
+    assert [s["id"] async for s in charger.get_archived_sessions()] == ["s1"]
+
+
+@pytest.mark.asyncio
+async def test_get_archived_sessions_unknown_role_raises_403() -> None:
+    """If the role isn't known yet, Zaptec's own 403 is raised to the caller."""
+    charger, session = _charger_with_session([FakeResponse(HTTPStatus.FORBIDDEN)])
+
+    with pytest.raises(RequestError) as exc_info:
+        await anext(charger.get_archived_sessions())
+
+    assert exc_info.value.error_code == HTTPStatus.FORBIDDEN
+    assert len(session.calls) == 1
 
 
 @pytest.mark.asyncio
