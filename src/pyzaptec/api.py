@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import aclosing
+from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 import itertools
 import json
@@ -22,6 +23,8 @@ from azure.servicebus.exceptions import MessageAlreadySettled, ServiceBusError
 import pydantic
 
 from pyzaptec.const import (
+    API_ARCHIVED_SESSIONS_DEFAULT_PERIOD,
+    API_ARCHIVED_SESSIONS_PAGE_SIZE,
     API_RATELIMIT_MAX_REQUEST_RATE,
     API_RATELIMIT_PERIOD,
     API_RETRIES,
@@ -213,9 +216,9 @@ class ZaptecBase(Mapping[str, TValue]):
 
     @staticmethod
     def state_to_attrs(
-        data: Iterable[dict[str, str]],
+        data: Iterable[dict[str, Any]],
         key: str,
-        keydict: dict[str, str],
+        keydict: dict[int, str],
         excludes: set[str] | None = None,
     ) -> dict[str, str]:
         """Convert a list of state data into a dict of attributes.
@@ -443,7 +446,7 @@ class Installation(ZaptecBase):
         if not DEBUG_API_CALLS:
             return
         if isinstance(data, dict):
-            self.zaptec.redact.redact_statelist([data])
+            self.zaptec.redact.redact_statelist([data], device_type=data.get("DeviceType"))
             # Silenty delete these from logging. They are never used
             data.pop("DeviceId", None)
             data.pop("DeviceType", None)
@@ -588,7 +591,8 @@ class Installation(ZaptecBase):
             _LOGGER.warning("Got update for unknown charger, id %s", charger_id)
             return
 
-        d = ZaptecBase.state_to_attrs([data], "StateId", ZCONST.observations)
+        names = ZCONST.observation_names(charger.get("DeviceType"))
+        d = ZaptecBase.state_to_attrs([data], "StateId", names)
         charger.set_attributes(d)
 
     #   API METHODS
@@ -735,9 +739,8 @@ class Charger(ZaptecBase):
         # Get the state from the charger
         try:
             state = await self.zaptec.request(f"chargers/{self.id}/state")
-            data = self.state_to_attrs(
-                state, "StateId", ZCONST.observations, excludes=CHARGER_EXCLUDES
-            )
+            names = ZCONST.observation_names(self.get("DeviceType"))
+            data = self.state_to_attrs(state, "StateId", names, excludes=CHARGER_EXCLUDES)
             self.set_attributes(data)
         except RequestError as err:
             if err.error_code != HTTPStatus.FORBIDDEN:
@@ -768,17 +771,18 @@ class Charger(ZaptecBase):
             return await self.authorize_charge()
 
         # Look up the command and its command id
+        device_type = self.get("DeviceType")
         if isinstance(command, int):
             # If int, look up the command name
             cmdid = command
-            command = ZCONST.commands.get(cmdid)
+            command = ZCONST.command_names(device_type).get(cmdid)
         else:
             # Support using the CommandName as a string
-            cmdid = ZCONST.commands.get(to_under(command))
+            cmdid = ZCONST.command_ids(device_type).get(to_under(command))
 
         # Make sure we have a valid command
         if not cmdid or not command:
-            raise ValueError(f"Unknown command {command!r}")
+            raise ValueError(f"Unknown command {command or cmdid!r}")
 
         # Check that we can run the command at this time
         self.is_command_valid(command, raise_value_error_if_invalid=True)
@@ -788,13 +792,29 @@ class Charger(ZaptecBase):
         _LOGGER.debug("Command %s (%s)", command, cmdid)
         return await self.zaptec.request(f"chargers/{self.id}/SendCommand/{cmdid}", method="post")
 
-    def is_command_valid(self, command: str, raise_value_error_if_invalid: bool = False) -> bool:
-        """Check if the command is valid."""
+    def is_command_valid(
+        self, command: str | int, raise_value_error_if_invalid: bool = False
+    ) -> bool:
+        """Check if the charger type supports the command and its state allows it."""
+
+        # Provided by pyzaptec, so it's missing from Zaptec's command list
+        if command in ("authorize_charge", "AuthorizeCharge"):
+            return True
+
+        # Accept numeric ids and API names too, such as StopChargingFinal
+        device_type = self.get("DeviceType")
+        if isinstance(command, int):
+            name = to_under(ZCONST.command_names(device_type).get(command, ""))
+        else:
+            name = to_under(command)
 
         valid_command = True
         msg = ""
         operation_mode = final_stop_active = None
-        if command in ["resume_charging", "stop_charging_final"]:
+        if not ZCONST.command_ids(device_type).get(name):  # "Unknown" has id 0
+            msg = f"Unknown command {command!r}"
+            valid_command = False
+        elif name in ["resume_charging", "stop_charging_final"]:
             # Pause/stop or resume charging are only allowed in certain states, see comments on
             # commands 506+507 in https://api.zaptec.com/help/index.html#/Charger/Charger_SendCommand_POST
             operation_mode = self.get("ChargerOperationMode")
@@ -804,10 +824,10 @@ class Charger(ZaptecBase):
                 and final_stop_active is not None
                 and int(final_stop_active) == 1
             )
-            if command == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
+            if name == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
                 msg = "Pause/stop charging is not allowed if charging is already paused or disconnected"
                 valid_command = False
-            elif command == "resume_charging" and not paused:
+            elif name == "resume_charging" and not paused:
                 # should also check for NextScheduleEvent, but API doc is difficult to interpret
                 msg = "Resume charging is not allowed if charger is not paused"
                 valid_command = False
@@ -884,6 +904,50 @@ class Charger(ZaptecBase):
         _LOGGER.debug("Authorize charge")
         # NOTE: Undocumented API call
         return await self.zaptec.request(f"chargers/{self.id}/authorizecharge", method="post")
+
+    async def get_archived_sessions(
+        self,
+        *,
+        from_time: datetime | None = None,
+        to_time: datetime | None = None,
+    ) -> AsyncGenerator[dict[str, Any]]:
+        """Yield the archived (completed) charge sessions of this charger, oldest first.
+
+        `from_time` and `to_time` filter by session *end* time and should be
+        timezone-aware. By default they cover the last 30 days: `to_time` is
+        now, and `from_time` is 30 days before `to_time`. More pages are only
+        requested when needed.
+
+        Requires the Owner role on this charger. Otherwise the first iteration
+        raises `InsufficientRoleError`, or `RequestError` with
+        `error_code == HTTPStatus.FORBIDDEN` if the role isn't known yet.
+        """
+        roles = cast(str | None, self.get("current_user_roles"))
+        if roles is not None and "Owner" not in roles:
+            raise InsufficientRoleError(
+                f"Reading archived sessions requires the Owner role on {self.qual_id} "
+                f"(current role: {roles or 'None'})"
+            )
+
+        if to_time is None:
+            to_time = datetime.now(UTC)
+        if from_time is None:
+            from_time = to_time - timedelta(days=API_ARCHIVED_SESSIONS_DEFAULT_PERIOD)
+
+        params: TDict = {
+            "ChargerId": self.id,
+            "PageSize": API_ARCHIVED_SESSIONS_PAGE_SIZE,
+            "From": from_time.isoformat(),
+            "To": to_time.isoformat(),
+        }
+        while True:
+            page = await self.zaptec.request("sessions/archived", params=params)
+            for session in page["sessions"]:
+                yield session
+            cursor = page.get("cursor")
+            if not page["hasMore"] or not cursor:
+                return
+            params = {**params, "Cursor": cursor}
 
     async def set_permanent_cable_lock(self, lock: bool) -> Any:
         """Set the permanent cable lock on the charger."""
@@ -1286,6 +1350,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
         *,
         method: str = "get",
         data: Any = None,
+        params: dict[str, Any] | None = None,
         base_url: str = API_URL,
     ) -> Any:
         """Make a request to the API."""
@@ -1300,6 +1365,8 @@ class Zaptec(Mapping[str, ZaptecBase]):
         }
         if data is not None:
             kwargs["json"] = data
+        if params is not None:
+            kwargs["params"] = params
 
         # Run the _request_worker() in a context manager that will close the
         # generator when the context is exited, ensuring the request and
@@ -1387,7 +1454,6 @@ class Zaptec(Mapping[str, ZaptecBase]):
         const: dict = await self.request("constants")
         ZCONST.clear()
         ZCONST.update(const)
-        ZCONST.update_ids_from_schema(None)
 
         # Update the redactor
         for objid, obj in self._map.items():
@@ -1470,10 +1536,6 @@ class Zaptec(Mapping[str, ZaptecBase]):
                 )
                 charger.installation = installation
                 installation.chargers.append(charger)
-
-        # Update the observation, settings and commands ids based on the
-        # discovered device types.
-        ZCONST.update_ids_from_schema({str(chg["DeviceType"]) for chg in self.chargers})
 
         self.is_built = True
 

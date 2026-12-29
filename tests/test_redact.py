@@ -26,7 +26,6 @@ def redactor(zaptec_constants: dict) -> Redactor:
     """Make sure zconst is properly initialized and return initialize redactor."""
     ZCONST.clear()
     ZCONST.update(zaptec_constants)
-    ZCONST.update_ids_from_schema(None)
     return Redactor(do_redact=True)
 
 
@@ -182,6 +181,16 @@ def test_redact_statelist_handles_unknown_key_with_value_in_need_of_redaction(
     assert out_2[0]["StateId"] == unknown_stateid
     assert "String containing <--" in out_2[0]["ValueAsString"]
     assert "this_should_be_redacted" not in out_2[0]["ValueAsString"]
+
+
+def test_redact_statelist_uses_device_type(redactor: Redactor) -> None:
+    """Test that redact_statelist() names device specific observations."""
+    objs = [{"StateId": 202, "Value": "20"}, {"StateId": 950, "Value": "abc"}]
+    out = redactor.redact_statelist(objs, device_type="Apollo")
+    assert out[0]["StateId"] == "202 (TemperatureEMeterPhase1)"
+    # MacMain is missing from the Apollo schema, but must still be redacted
+    assert out[1]["StateId"] == "950 (MacMain)"
+    assert "abc" not in out[1]["Value"]
 
 
 @pytest.mark.parametrize("state_id", [863, 1140])
