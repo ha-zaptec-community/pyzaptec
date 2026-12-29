@@ -2,6 +2,8 @@
 
 ## Next version
 
+- **minor**: Raise `AuthenticationError` instead of `RequestRetryError` when
+  an API request ends with HTTP 401 after retries.
 - **minor**: Raise the new `InsufficientRoleError` before a write if the account
   lacks the Owner or Service role. It is not a `RequestError`, so code that
   catches `RequestError` for HTTP 403 must also catch this.

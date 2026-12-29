@@ -456,7 +456,8 @@ the mappings are populated by `build()`.
 
 All package-specific exceptions inherit from `ZaptecApiError`:
 
-- `AuthenticationError`: username/password authentication failed.
+- `AuthenticationError`: username/password authentication failed, or an API
+  request returned HTTP 401 on its final attempt.
 - `RequestError`: HTTP error response. Check `error_code`. On HTTP 500,
   `zaptec_code` and `zaptec_details` hold Zaptec's own error code and reason, if sent.
 - `RequestConnectionError`: connection failure after retries.

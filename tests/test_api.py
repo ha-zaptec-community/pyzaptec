@@ -360,6 +360,95 @@ async def test_request_401_refreshes_token_then_succeeds(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("initial_outcomes", "method"),
+    [
+        pytest.param([], "get", id="persistent-401-get"),
+        pytest.param([], "post", id="persistent-401-post"),
+        pytest.param([TimeoutError()], "get", id="timeout-then-401"),
+        pytest.param([FakeResponse(HTTPStatus.SERVICE_UNAVAILABLE)], "get", id="503-then-401"),
+        pytest.param([FakeResponse(HTTPStatus.INTERNAL_SERVER_ERROR)], "get", id="500-then-401"),
+    ],
+)
+async def test_request_final_401_raises_authentication_error(
+    monkeypatch: pytest.MonkeyPatch,
+    initial_outcomes: list[FakeResponse | BaseException],
+    method: str,
+) -> None:
+    """A final 401 raises an authentication error without an unused token refresh."""
+    zap, session = _make_zaptec(
+        [*initial_outcomes, FakeResponse(HTTPStatus.UNAUTHORIZED)], max_time=0.001
+    )
+    refresh = AsyncMock()
+    monkeypatch.setattr(zap, "_refresh_token", refresh)
+
+    with pytest.raises(AuthenticationError):
+        await zap.request("unregistered/url", method=method)
+
+    assert len(session.calls) == API_RETRIES
+    assert refresh.await_count == API_RETRIES - len(initial_outcomes) - 1
+
+
+@pytest.mark.asyncio
+async def test_request_final_401_after_successful_token_refreshes() -> None:
+    """Successful token refreshes do not hide a persistent unauthorized response."""
+    outcomes = [
+        response
+        for _ in range(API_RETRIES - 1)
+        for response in (
+            FakeResponse(HTTPStatus.UNAUTHORIZED),
+            FakeResponse(HTTPStatus.OK, json_data={"access_token": "refreshed"}),
+        )
+    ]
+    zap, session = _make_zaptec(
+        [*outcomes, FakeResponse(HTTPStatus.UNAUTHORIZED)], max_time=0.001
+    )
+
+    with pytest.raises(AuthenticationError):
+        await zap.request("unregistered/url")
+
+    assert [call[0] for call in session.calls] == ["get", "post"] * (API_RETRIES - 1) + ["get"]
+
+
+@pytest.mark.asyncio
+async def test_request_401_token_refresh_failure() -> None:
+    """A token refresh failure is propagated without another API request."""
+    zap, session = _make_zaptec(
+        [
+            FakeResponse(HTTPStatus.UNAUTHORIZED),
+            FakeResponse(
+                HTTPStatus.BAD_REQUEST, json_data={"error_description": "bad credentials"}
+            ),
+        ],
+        max_time=0.001,
+    )
+
+    with pytest.raises(AuthenticationError, match="bad credentials"):
+        await zap.request("unregistered/url")
+
+    assert [call[0] for call in session.calls] == ["get", "post"]
+
+
+@pytest.mark.asyncio
+async def test_request_401_followed_by_final_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A final timeout is not classified as an authentication error."""
+    zap, session = _make_zaptec(
+        [*[FakeResponse(HTTPStatus.UNAUTHORIZED)] * (API_RETRIES - 1), TimeoutError()],
+        max_time=0.001,
+    )
+    refresh = AsyncMock()
+    monkeypatch.setattr(zap, "_refresh_token", refresh)
+
+    with pytest.raises(RequestTimeoutError):
+        await zap.request("unregistered/url")
+
+    assert len(session.calls) == API_RETRIES
+    assert refresh.await_count == API_RETRIES - 1
+
+
+@pytest.mark.asyncio
 async def test_request_connection_error_retried_then_raises() -> None:
     """Connection errors are retried and finally raise RequestConnectionError."""
     zap, session = _make_zaptec([aiohttp.ClientConnectionError("boom")], max_time=0.001)
