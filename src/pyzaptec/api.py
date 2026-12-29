@@ -446,9 +446,7 @@ class Installation(ZaptecBase):
         if not DEBUG_API_CALLS:
             return
         if isinstance(data, dict):
-            if "StateId" in data:
-                names = ZCONST.observation_names(data.get("DeviceType"))
-                data["StateId"] = f"{data['StateId']} ({names.get(data['StateId'])})"
+            self.zaptec.redact.redact_statelist([data], device_type=data.get("DeviceType"))
             # Silenty delete these from logging. They are never used
             data.pop("DeviceId", None)
             data.pop("DeviceType", None)
