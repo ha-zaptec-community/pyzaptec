@@ -24,6 +24,8 @@
 - **patch**: `Charger.command()` and `is_command_valid()` also check the charger
   state when the command is given as an API name (`StopChargingFinal`) or a
   numeric ID. Previously only snake_case names were checked. (#15)
+- **patch**: The tests also run in the dev container shared with the
+  integration (#23).
 - **minor**: Add `Charger.get_archived_sessions()` to iterate over completed
   charge sessions. Requires the Owner role (#12).
 - **minor**: `Zaptec.request()` accepts query parameters with `params` (#12).
