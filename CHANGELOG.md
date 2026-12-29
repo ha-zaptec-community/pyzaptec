@@ -31,6 +31,16 @@
 - **minor**: Add `Charger.get_archived_sessions()` to iterate over completed
   charge sessions. Requires the Owner role (#12).
 - **minor**: `Zaptec.request()` accepts query parameters with `params` (#12).
+- **major**: Remove `ZCONST.observations`, `ZCONST.commands`, `ZCONST.settings`,
+  `ZCONST.get_remap()` and `ZCONST.update_ids_from_schema()`. Use
+  `ZCONST.observation_names()`, `ZCONST.command_names()` and
+  `ZCONST.command_ids()`, which take an optional device type (#16).
+- **patch**: Observations get the right name when an account has several charger
+  types (#16).
+- **minor**: `Charger.command()` raises `ValueError` for commands that the
+  charger type does not support, and `is_command_valid()` returns `False`
+  (#16).
+- **minor**: `Redactor.redact_statelist()` has an optional `device_type` (#16).
 
 ## 0.8.9
 

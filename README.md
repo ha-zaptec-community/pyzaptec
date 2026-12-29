@@ -265,8 +265,9 @@ await charger.command("upgrade_firmware")
 ```
 
 Command names can be given in snake_case or as the API name, such as
-`StopChargingFinal`. `is_command_valid()` accepts the same commands and checks
-the locally cached charger state for commands with state constraints:
+`StopChargingFinal`. `is_command_valid()` accepts the same commands. It checks
+that the charger type supports the command and, for commands with state
+constraints, the locally cached charger state:
 
 ```python
 if charger.is_command_valid("stop_charging_final"):
@@ -279,6 +280,9 @@ returning `False`.
 `resume_charging` is only valid when the charger is already paused with a final
 stop active. It does not override another cause of a stopped charge, such as a
 zero-current limit or a vehicle schedule.
+
+`command()` raises `ValueError` for commands that the charger type does not
+support.
 
 ## Charger settings
 
@@ -432,9 +436,16 @@ when Zaptec returns HTTP 401.
 ```python
 from pyzaptec import ZCONST
 
-command_id = ZCONST.commands["stop_charging_final"]
-observation_name = ZCONST.observations["507"]
+command_id = ZCONST.command_ids()["stop_charging_final"]
+observation_name = ZCONST.observation_names()[507]
 device_types = ZCONST.device_types_list
+```
+
+Some IDs have a different meaning per charger type. Pass the device type to get
+the names for a specific charger:
+
+```python
+names = ZCONST.observation_names(charger["device_type"])
 ```
 
 The constants contain API enums, observation and setting IDs, command mappings,
