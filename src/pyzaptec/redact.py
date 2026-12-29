@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pprint import pformat
+import re
 from typing import Any, ClassVar, TypeVar, cast
 
+from pyzaptec.utils import to_under
 from pyzaptec.zconst import ZCONST
 
 T = TypeVar("T")
@@ -21,6 +23,7 @@ class Redactor:
         "ChargerCurrentUserUuid",
         "CircuitId",
         "City",
+        "ContactEmail",
         "DeviceId",
         "Id",
         "ID",
@@ -38,13 +41,33 @@ class Redactor:
         "MID",
         "Name",
         "NewChargeCard",
+        "OcppInitialChargePointPassword",
+        "OcppNativeAuthorizationKey",
         "PilotTestResults",
         "Pin",
+        "PinCode",
         "ProductionTestResults",
+        "PropertyOcppDefaultIdTag",
+        "PropertyOcppPassword",
         "SerialNo",
         "SupportGroup",
+        "WebhooksAuthPayload",
         "ZipCode",
     ]
+
+    # The same fields as attribute names, as returned by asdict()
+    REDACT_ATTRS: ClassVar[set[str]] = {to_under(key) for key in REDACT_KEYS}
+
+    # Secrets that only some device types have. ZCONST may not know their names.
+    DEVICE_SECRETS: ClassVar[dict[int, str]] = {
+        863: "OcppNativeAuthorizationKey",
+        1140: "PinCode",
+    }
+    # The names that state_to_attrs() gives them if ZCONST doesn't know them
+    REDACT_ATTRS |= {f"{key} {i}" for i in DEVICE_SECRETS for key in ("StateId", "state_id")}
+
+    # Numbers up to this length, such as PINs, are not redacted inside other values
+    SHORT_NUMBER: ClassVar[int] = 6
 
     # Never redact these words
     NEVER_REDACT: ClassVar[list] = [
@@ -146,7 +169,8 @@ class Redactor:
             return self.redacts[str_obj]
 
         # Check if new redaction is needed
-        if key and key in self.REDACT_KEYS and obj and obj not in self.NEVER_REDACT:
+        sensitive = key in self.REDACT_KEYS or key in self.REDACT_ATTRS
+        if sensitive and obj and obj not in self.NEVER_REDACT:
             return self.add(str_obj, key=key, ctx=ctx)
 
         # Check if the string contains a redacted string
@@ -154,7 +178,11 @@ class Redactor:
             for k, v in self.redacts.items():
                 # This extra isinstance check is needed to keep type checker happy
                 if isinstance(obj, str) and isinstance(k, str) and k in obj:
-                    obj = cast(T, obj.replace(k, v))
+                    if k.isdecimal() and len(k) <= self.SHORT_NUMBER:
+                        pattern = rf"(?<!\w)(?<!\d\.){k}(?!\w|\.\d)"
+                        obj = cast(T, v.join(re.split(pattern, obj)))
+                    else:
+                        obj = cast(T, obj.replace(k, v))
 
         return obj
 
@@ -176,7 +204,7 @@ class Redactor:
                     continue
 
                 # Get the string for the observation key
-                keyv: str = names.get(obj[key], "")
+                keyv: str = names.get(obj[key], self.DEVICE_SECRETS.get(obj[key], ""))
                 if keyv:
                     obj[key] = f"{obj[key]} ({keyv})"
 
