@@ -1389,7 +1389,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
                     if final_attempt:
                         raise log_exc(
                             AuthenticationError(
-                                f"Request to {self.redact(full_url)} was unauthorized "
+                                f"Request to {self.redact(full_url)} remained unauthorized "
                                 f"after {API_RETRIES} attempts"
                             )
                         )
