@@ -1169,12 +1169,12 @@ class Zaptec(Mapping[str, ZaptecBase]):
 
     async def _request_worker(
         self, url: str, method: str = "get", retries: int = API_RETRIES, **kwargs: Any
-    ) -> AsyncGenerator[tuple[aiohttp.ClientResponse, TLogExc]]:
+    ) -> AsyncGenerator[tuple[aiohttp.ClientResponse, TLogExc, bool]]:
         """API request generator that handles retries.
 
         This function handles logging and error handling. The generator will
-        yield responses. If the request needs to be retried, the caller must
-        call __next__.
+        yield responses and whether each is the final attempt. If the request
+        needs to be retried, the caller must call __next__.
         """
 
         error: Exception | None = None
@@ -1246,7 +1246,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
                     # Let the caller handle the response. If the caller
                     # calls __next__ on the generator the request will be
                     # retried.
-                    yield response, log_exc
+                    yield response, log_exc, iteration == retries
 
             # Exceptions that can be retried
             except (TimeoutError, aiohttp.ClientConnectionError) as err:
@@ -1320,7 +1320,7 @@ class Zaptec(Mapping[str, ZaptecBase]):
             # Each iteration is a new request. resp is the response object, while
             # log_exc is a callback that will log the exception if the request
             # fails.
-            async for response, log_exc in ctx:
+            async for response, log_exc, _ in ctx:
                 if response.status == HTTPStatus.OK:
                     data = await response.json()
                     # The data includes the time the access token expires
@@ -1384,8 +1384,15 @@ class Zaptec(Mapping[str, ZaptecBase]):
             # Each iteration is a new request. resp is the response object, while
             # log_exc is a callback that will log the exception if the request
             # fails.
-            async for response, log_exc in ctx:
+            async for response, log_exc, final_attempt in ctx:
                 if response.status == HTTPStatus.UNAUTHORIZED:
+                    if final_attempt:
+                        raise log_exc(
+                            AuthenticationError(
+                                f"Request to {self.redact(full_url)} was unauthorized "
+                                f"after {API_RETRIES} attempts"
+                            )
+                        )
                     await self._refresh_token()
                     kwargs["headers"]["Authorization"] = f"Bearer {self._access_token}"
                     continue  # Retry request

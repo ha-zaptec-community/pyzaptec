@@ -6,7 +6,7 @@ class ZaptecApiError(Exception):
 
 
 class AuthenticationError(ZaptecApiError):
-    """Authenatication failed."""
+    """Authentication failed or API requests remained unauthorized after retries."""
 
 
 class InsufficientRoleError(ZaptecApiError):
