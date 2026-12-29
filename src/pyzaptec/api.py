@@ -216,9 +216,9 @@ class ZaptecBase(Mapping[str, TValue]):
 
     @staticmethod
     def state_to_attrs(
-        data: Iterable[dict[str, str]],
+        data: Iterable[dict[str, Any]],
         key: str,
-        keydict: dict[str, str],
+        keydict: dict[int, str],
         excludes: set[str] | None = None,
     ) -> dict[str, str]:
         """Convert a list of state data into a dict of attributes.
@@ -447,9 +447,8 @@ class Installation(ZaptecBase):
             return
         if isinstance(data, dict):
             if "StateId" in data:
-                data["StateId"] = (
-                    f"{data['StateId']} ({ZCONST.observations.get(data['StateId'])})"
-                )
+                names = ZCONST.observation_names(data.get("DeviceType"))
+                data["StateId"] = f"{data['StateId']} ({names.get(data['StateId'])})"
             # Silenty delete these from logging. They are never used
             data.pop("DeviceId", None)
             data.pop("DeviceType", None)
@@ -594,7 +593,8 @@ class Installation(ZaptecBase):
             _LOGGER.warning("Got update for unknown charger, id %s", charger_id)
             return
 
-        d = ZaptecBase.state_to_attrs([data], "StateId", ZCONST.observations)
+        names = ZCONST.observation_names(charger.get("DeviceType"))
+        d = ZaptecBase.state_to_attrs([data], "StateId", names)
         charger.set_attributes(d)
 
     #   API METHODS
@@ -741,9 +741,8 @@ class Charger(ZaptecBase):
         # Get the state from the charger
         try:
             state = await self.zaptec.request(f"chargers/{self.id}/state")
-            data = self.state_to_attrs(
-                state, "StateId", ZCONST.observations, excludes=CHARGER_EXCLUDES
-            )
+            names = ZCONST.observation_names(self.get("DeviceType"))
+            data = self.state_to_attrs(state, "StateId", names, excludes=CHARGER_EXCLUDES)
             self.set_attributes(data)
         except RequestError as err:
             if err.error_code != HTTPStatus.FORBIDDEN:
@@ -774,17 +773,18 @@ class Charger(ZaptecBase):
             return await self.authorize_charge()
 
         # Look up the command and its command id
+        device_type = self.get("DeviceType")
         if isinstance(command, int):
             # If int, look up the command name
             cmdid = command
-            command = ZCONST.commands.get(cmdid)
+            command = ZCONST.command_names(device_type).get(cmdid)
         else:
             # Support using the CommandName as a string
-            cmdid = ZCONST.commands.get(to_under(command))
+            cmdid = ZCONST.command_ids(device_type).get(to_under(command))
 
         # Make sure we have a valid command
         if not cmdid or not command:
-            raise ValueError(f"Unknown command {command!r}")
+            raise ValueError(f"Unknown command {command or cmdid!r}")
 
         # Check that we can run the command at this time
         self.is_command_valid(command, raise_value_error_if_invalid=True)
@@ -797,17 +797,26 @@ class Charger(ZaptecBase):
     def is_command_valid(
         self, command: str | int, raise_value_error_if_invalid: bool = False
     ) -> bool:
-        """Check if the command is valid."""
+        """Check if the charger type supports the command and its state allows it."""
+
+        # Provided by pyzaptec, so it's missing from Zaptec's command list
+        if command in ("authorize_charge", "AuthorizeCharge"):
+            return True
 
         # Accept numeric ids and API names too, such as StopChargingFinal
+        device_type = self.get("DeviceType")
         if isinstance(command, int):
-            command = ZCONST.commands.get(command, "")
-        command = to_under(command)
+            name = to_under(ZCONST.command_names(device_type).get(command, ""))
+        else:
+            name = to_under(command)
 
         valid_command = True
         msg = ""
         operation_mode = final_stop_active = None
-        if command in ["resume_charging", "stop_charging_final"]:
+        if not ZCONST.command_ids(device_type).get(name):  # "Unknown" has id 0
+            msg = f"Unknown command {command!r}"
+            valid_command = False
+        elif name in ["resume_charging", "stop_charging_final"]:
             # Pause/stop or resume charging are only allowed in certain states, see comments on
             # commands 506+507 in https://api.zaptec.com/help/index.html#/Charger/Charger_SendCommand_POST
             operation_mode = self.get("ChargerOperationMode")
@@ -817,10 +826,10 @@ class Charger(ZaptecBase):
                 and final_stop_active is not None
                 and int(final_stop_active) == 1
             )
-            if command == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
+            if name == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
                 msg = "Pause/stop charging is not allowed if charging is already paused or disconnected"
                 valid_command = False
-            elif command == "resume_charging" and not paused:
+            elif name == "resume_charging" and not paused:
                 # should also check for NextScheduleEvent, but API doc is difficult to interpret
                 msg = "Resume charging is not allowed if charger is not paused"
                 valid_command = False
@@ -1447,7 +1456,6 @@ class Zaptec(Mapping[str, ZaptecBase]):
         const: dict = await self.request("constants")
         ZCONST.clear()
         ZCONST.update(const)
-        ZCONST.update_ids_from_schema(None)
 
         # Update the redactor
         for objid, obj in self._map.items():
@@ -1530,10 +1538,6 @@ class Zaptec(Mapping[str, ZaptecBase]):
                 )
                 charger.installation = installation
                 installation.chargers.append(charger)
-
-        # Update the observation, settings and commands ids based on the
-        # discovered device types.
-        ZCONST.update_ids_from_schema({str(chg["DeviceType"]) for chg in self.chargers})
 
         self.is_built = True
 

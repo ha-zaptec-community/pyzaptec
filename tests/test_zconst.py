@@ -10,14 +10,12 @@ def init_zconst(zaptec_constants: dict) -> None:
     """Initialize the ZCONST instance."""
     ZCONST.clear()
     ZCONST.update(zaptec_constants)
-    ZCONST.update_ids_from_schema(None)
 
 
 def test_init_zconst(zaptec_constants: dict) -> None:
     """Test the initialization of the ZCONST instance."""
     ZCONST.clear()
     ZCONST.update(zaptec_constants)
-    ZCONST.update_ids_from_schema(None)
 
 
 def test_charger_operation_modes() -> None:
@@ -200,9 +198,57 @@ def test_completed_session_corrupted_or_no_signed_session() -> None:
         ZCONST.type_completed_session(completed_session_signed_invalid_ocmf)
 
 
-def test_update_ids_from_schema() -> None:
-    """Test update_ids_from_schema."""
-    ZCONST.update_ids_from_schema(set("Apollo"))
+@pytest.mark.parametrize(
+    ("device_type", "name"),
+    [
+        ("Smart", "TemperatureInternal6"),
+        ("Apollo", "TemperatureEMeterPhase1"),
+        (4, "TemperatureEMeterPhase1"),
+        ("4", "TemperatureEMeterPhase1"),
+        ("NewType", "TemperatureInternal6"),
+        (None, "TemperatureInternal6"),
+    ],
+)
+def test_observation_names_per_device_type(device_type: str | int | None, name: str) -> None:
+    """The same observation id is named by device type, or globally if unknown."""
+    assert ZCONST.observation_names(device_type)[202] == name
+
+
+def test_observation_names_falls_back_to_global_name() -> None:
+    """An id missing from the device type's schema gets its global name."""
+    assert "MacMain" not in ZCONST["Schema"]["Apollo"]["ObservationIds"]
+    assert ZCONST.observation_names("Apollo")[950] == "MacMain"
+
+
+def test_command_lookups_per_device_type() -> None:
+    """A command id and name only resolve to the device type's own command."""
+    assert ZCONST.command_names("Smart")[802] == "ResetPlc"
+    assert ZCONST.command_names("Apollo")[802] == "SetPulseInterval"
+
+    assert ZCONST.command_ids("Smart")["reset_plc"] == 802  # noqa: PLR2004
+    assert "reset_plc" not in ZCONST.command_ids("Apollo")
+    assert ZCONST.command_ids()["reset_plc"] == 802  # noqa: PLR2004
+
+
+@pytest.mark.parametrize("device_type", [None, "Smart", "Apollo"])
+def test_command_ids_has_the_documented_commands(device_type: str | None) -> None:
+    """The commands in Zaptec's API documentation exist on every charger type."""
+    expected = {
+        "restart_charger": 102,
+        "upgrade_firmware": 200,
+        "stop_charging_final": 506,
+        "resume_charging": 507,
+        "deauthorize_and_stop": 10001,
+    }
+    assert expected.items() <= ZCONST.command_ids(device_type).items()
+
+
+def test_id_lookups_without_constants() -> None:
+    """The lookups are empty before the constants are loaded."""
+    ZCONST.clear()
+    assert ZCONST.observation_names("Apollo") == {}
+    assert ZCONST.command_names("Apollo") == {}
+    assert ZCONST.command_ids("Apollo") == {}
 
 
 def test_error_codes() -> None:
