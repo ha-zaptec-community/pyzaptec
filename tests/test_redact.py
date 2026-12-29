@@ -209,13 +209,11 @@ def test_redact_statelist_redacts_device_specific_secrets(
     [
         "ContactEmail",
         "OcppInitialChargePointPassword",
+        "OcppNativeAuthorizationKey",
+        "Pin",
         "PropertyOcppDefaultIdTag",
         "PropertyOcppPassword",
         "WebhooksAuthPayload",
-        # Attribute names, as returned by asdict()
-        "ocpp_native_authorization_key",
-        "pin",
-        "property_ocpp_password",
         # Names of observations that are missing from the constants
         "StateId 863",
         "state_id 1140",

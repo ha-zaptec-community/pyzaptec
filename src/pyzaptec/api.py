@@ -55,7 +55,7 @@ from pyzaptec.exceptions import (
     ZaptecApiError,
 )
 from pyzaptec.redact import Redactor
-from pyzaptec.utils import mc_nbfx_decoder, to_under
+from pyzaptec.utils import mc_nbfx_decoder
 from pyzaptec.validate import validate
 from pyzaptec.zconst import ZCONST, CommandType
 
@@ -117,7 +117,7 @@ class ZaptecBase(Mapping[str, TValue]):
 
     def __getitem__(self, key: str) -> TValue:
         """Get an attribute by name."""
-        return self._attrs[to_under(key)]
+        return self._attrs[key]
 
     def __len__(self) -> int:
         """Return the number of attributes."""
@@ -130,18 +130,18 @@ class ZaptecBase(Mapping[str, TValue]):
     @property
     def id(self) -> str:
         """Return the id of the object."""
-        return str(self._attrs["id"])
+        return str(self._attrs["Id"])
 
     @property
     def name(self) -> str:
         """Return the name of the object."""
-        return str(self._attrs["name"])
+        return str(self._attrs["Name"])
 
     @property
     def qual_id(self) -> str:
         """Return a qualified name for the object."""
         qn = self.__class__.__qualname__
-        if "id" not in self._attrs:
+        if "Id" not in self._attrs:
             return qn
         return f"{qn}[{self.id[-6:]}]"
 
@@ -167,52 +167,46 @@ class ZaptecBase(Mapping[str, TValue]):
         """Set the class attributes from the given data."""
         redact = self.zaptec.redact
         for k, v in data.items():
-            # Cast the value to the correct type
-            new_key = to_under(k)
             try:
                 # Get the type conversion function and apply it
-                type_fn = self.ATTR_TYPES.get(new_key, lambda x: x)
+                type_fn = self.ATTR_TYPES.get(k, lambda x: x)
                 new_v = type_fn(v)
             except Exception as err:
                 _LOGGER.error(
-                    "Failed to convert attribute %s (%s) value <%s> %r: %s",
+                    "Failed to convert attribute %s value <%s> %r: %s",
                     k,
-                    new_key,
                     type(v).__qualname__,
                     redact(v, key=k),
                     err,
                 )
                 new_v = v
             new_vt = type(new_v).__qualname__
-            if new_key not in self._attrs:
+            if k not in self._attrs:
                 _LOGGER.debug(
-                    ">>>  Adding   %s.%s (%s)  =  <%s> %r",
+                    ">>>  Adding   %s.%s  =  <%s> %r",
                     self.qual_id,
-                    new_key,
                     k,
                     new_vt,
                     redact(new_v, key=k),
                 )
-            elif self._attrs[new_key] != new_v:
+            elif self._attrs[k] != new_v:
                 _LOGGER.debug(
-                    ">>>  Updating %s.%s (%s)  =  <%s> %r  (was %r)",
+                    ">>>  Updating %s.%s  =  <%s> %r  (was %r)",
                     self.qual_id,
-                    new_key,
                     k,
                     new_vt,
                     redact(new_v, key=k),
-                    redact(self._attrs[new_key], key=k),
+                    redact(self._attrs[k], key=k),
                 )
             elif self.zaptec.show_all_updates:
                 _LOGGER.debug(
-                    ">>>  Ignoring %s.%s (%s)  =  <%s> %r  (no change)",
+                    ">>>  Ignoring %s.%s  =  <%s> %r  (no change)",
                     self.qual_id,
-                    new_key,
                     k,
                     new_vt,
                     redact(new_v, key=k),
                 )
-            self._attrs[new_key] = new_v
+            self._attrs[k] = new_v
 
     @staticmethod
     def state_to_attrs(
@@ -262,7 +256,7 @@ class ZaptecBase(Mapping[str, TValue]):
         documented anywhere, so there's no evidence for what role (if any)
         they require.
         """
-        roles = cast(str | None, self.get("current_user_roles"))
+        roles = cast(str | None, self.get("CurrentUserRoles"))
         if has_write_role(roles) is not False:
             return
         raise InsufficientRoleError(
@@ -277,11 +271,11 @@ class Installation(ZaptecBase):
 
     # Type conversions for the named attributes (keep sorted)
     ATTR_TYPES: ClassVar[dict[str, Callable]] = {
-        "active": bool,
-        "authentication_type": ZCONST.type_authentication_type,
-        "current_user_roles": ZCONST.type_user_roles,
-        "installation_type": ZCONST.type_installation_type,
-        "network_type": ZCONST.type_network_type,
+        "Active": bool,
+        "AuthenticationType": ZCONST.type_authentication_type,
+        "CurrentUserRoles": ZCONST.type_user_roles,
+        "InstallationType": ZCONST.type_installation_type,
+        "NetworkType": ZCONST.type_network_type,
     }
 
     def __init__(self, data: TDict, zaptec: Zaptec) -> None:
@@ -411,9 +405,10 @@ class Installation(ZaptecBase):
                     )
                 charger.set_attributes(
                     {
-                        "firmware_current_version": fm.get("CurrentVersion"),
-                        "firmware_available_version": fm.get("AvailableVersion"),
-                        "firmware_update_to_date": fm.get("IsUpToDate"),
+                        # These are custom non-official attributes
+                        "FirmwareCurrentVersion": fm.get("CurrentVersion"),
+                        "FirmwareAvailableVersion": fm.get("AvailableVersion"),
+                        "FirmwareUpdateToDate": fm.get("IsUpToDate"),
                     }
                 )
         except RequestError as err:
@@ -665,36 +660,36 @@ class Charger(ZaptecBase):
 
     # Type conversions for the named attributes (keep sorted)
     ATTR_TYPES: ClassVar[dict[str, Callable]] = {
-        "active": bool,
-        "authentication_required": lambda x: x in TRUTHY,
-        "authentication_type": ZCONST.type_authentication_type,
-        "charge_current_installation_max_limit": float,
-        "charge_current_set": float,
-        "charger_max_current": float,
-        "charger_min_current": float,
-        "charger_operation_mode": ZCONST.type_charger_operation_mode,
-        "circuit_id": str,
-        "circuit_max_current": float,
-        "circuit_name": str,
-        "completed_session": ZCONST.type_completed_session,
-        "current_phase1": float,
-        "current_phase2": float,
-        "current_phase3": float,
-        "current_user_roles": ZCONST.type_user_roles,
-        "device_type": ZCONST.type_device_type,
-        "humidity": float,
-        "is_authorization_required": lambda x: x in TRUTHY,
-        "is_online": lambda x: x in TRUTHY,
-        "network_type": ZCONST.type_network_type,
-        "operating_mode": ZCONST.type_charger_operation_mode,
-        "permanent_cable_lock": lambda x: x in TRUTHY,
-        "signed_meter_value": ZCONST.type_ocmf,
-        "temperature_internal5": float,
-        "total_charge_power": float,
-        "total_charge_power_session": float,
-        "voltage_phase1": float,
-        "voltage_phase2": float,
-        "voltage_phase3": float,
+        "Active": bool,
+        "AuthenticationRequired": lambda x: x in TRUTHY,
+        "AuthenticationType": ZCONST.type_authentication_type,
+        "ChargeCurrentInstallationMaxLimit": float,
+        "ChargeCurrentSet": float,
+        "ChargerMaxCurrent": float,
+        "ChargerMinCurrent": float,
+        "ChargerOperationMode": ZCONST.type_charger_operation_mode,
+        "CircuitId": str,
+        "CircuitMaxCurrent": float,
+        "CircuitName": str,
+        "CompletedSession": ZCONST.type_completed_session,
+        "CurrentPhase1": float,
+        "CurrentPhase2": float,
+        "CurrentPhase3": float,
+        "CurrentUserRoles": ZCONST.type_user_roles,
+        "DeviceType": ZCONST.type_device_type,
+        "Humidity": float,
+        "IsAuthorizationRequired": lambda x: x in TRUTHY,
+        "IsOnline": lambda x: x in TRUTHY,
+        "NetworkType": ZCONST.type_network_type,
+        "OperatingMode": ZCONST.type_charger_operation_mode,
+        "PermanentCableLock": lambda x: x in TRUTHY,
+        "SignedMeterValue": ZCONST.type_ocmf,
+        "TemperatureInternal5": float,
+        "TotalChargePower": float,
+        "TotalChargePowerSession": float,
+        "VoltagePhase1": float,
+        "VoltagePhase2": float,
+        "VoltagePhase3": float,
     }
 
     def __init__(
@@ -757,17 +752,17 @@ class Charger(ZaptecBase):
         commands, which is found https://api.zaptec.com/help/index.html
         under CommandId shema. The most used commands are:
 
-        - deauthorize_and_stop: Deauthorize the charger and stop it
-        - restart_charger: Restart the charger
-        - resume_charging: Resume charging
-        - stop_charging_final: Stop charging and set final stop
-        - upgrade_firmware: Upgrade the firmware
+        - DeauthorizeAndStop: Deauthorize the charger and stop it
+        - RestartCharger: Restart the charger
+        - ResumeCharging: Resume charging
+        - StopChargingFinal: Stop charging and set final stop
+        - UpgradeFirmware: Upgrade the firmware
 
         Special commands which is special to this implementation:
-        - authorize_charge: Authorize the charger to charge
+        - AuthorizeCharge: Authorize the charger to charge
         """
 
-        if command in ("authorize_charge", "AuthorizeCharge"):
+        if command == "AuthorizeCharge":
             return await self.authorize_charge()
 
         # Look up the command and its command id
@@ -778,7 +773,7 @@ class Charger(ZaptecBase):
             command = ZCONST.command_names(device_type).get(cmdid)
         else:
             # Support using the CommandName as a string
-            cmdid = ZCONST.command_ids(device_type).get(to_under(command))
+            cmdid = ZCONST.command_ids(device_type).get(command)
 
         # Make sure we have a valid command
         if not cmdid or not command:
@@ -804,9 +799,9 @@ class Charger(ZaptecBase):
         # Accept numeric ids and API names too, such as StopChargingFinal
         device_type = self.get("DeviceType")
         if isinstance(command, int):
-            name = to_under(ZCONST.command_names(device_type).get(command, ""))
+            name = ZCONST.command_names(device_type).get(command, "")
         else:
-            name = to_under(command)
+            name = command
 
         valid_command = True
         msg = ""
@@ -814,7 +809,7 @@ class Charger(ZaptecBase):
         if not ZCONST.command_ids(device_type).get(name):  # "Unknown" has id 0
             msg = f"Unknown command {command!r}"
             valid_command = False
-        elif name in ["resume_charging", "stop_charging_final"]:
+        elif name in ["ResumeCharging", "StopChargingFinal"]:
             # Pause/stop or resume charging are only allowed in certain states, see comments on
             # commands 506+507 in https://api.zaptec.com/help/index.html#/Charger/Charger_SendCommand_POST
             operation_mode = self.get("ChargerOperationMode")
@@ -824,10 +819,10 @@ class Charger(ZaptecBase):
                 and final_stop_active is not None
                 and int(final_stop_active) == 1
             )
-            if name == "stop_charging_final" and (paused or operation_mode == "Disconnected"):
+            if name == "StopChargingFinal" and (paused or operation_mode == "Disconnected"):
                 msg = "Pause/stop charging is not allowed if charging is already paused or disconnected"
                 valid_command = False
-            elif name == "resume_charging" and not paused:
+            elif name == "ResumeCharging" and not paused:
                 # should also check for NextScheduleEvent, but API doc is difficult to interpret
                 msg = "Resume charging is not allowed if charger is not paused"
                 valid_command = False
@@ -855,8 +850,8 @@ class Charger(ZaptecBase):
         if new_min is not None and new_min < DEFAULT_MIN_CURRENT:
             raise ValueError(f"minChargeCurrent must be at least {DEFAULT_MIN_CURRENT:g} amps")
 
-        min_current = self.get("charger_min_current") if new_min is None else new_min
-        max_current = self.get("charger_max_current") if new_max is None else new_max
+        min_current = self.get("ChargerMinCurrent") if new_min is None else new_min
+        max_current = self.get("ChargerMaxCurrent") if new_max is None else new_max
         if (
             isinstance(min_current, (int, float))
             and isinstance(max_current, (int, float))
@@ -889,10 +884,11 @@ class Charger(ZaptecBase):
         # checked against them
         self.set_attributes(
             {
+                # These are custom non-official attributes
                 attr: settings[key]
-                for key, attr in (
-                    ("minChargeCurrent", "charger_min_current"),
-                    ("maxChargeCurrent", "charger_max_current"),
+                for attr, key in (
+                    ("ChargerMinCurrent", "minChargeCurrent"),
+                    ("ChargerMaxCurrent", "maxChargeCurrent"),
                 )
                 if settings.get(key) is not None
             }
@@ -922,7 +918,7 @@ class Charger(ZaptecBase):
         raises `InsufficientRoleError`, or `RequestError` with
         `error_code == HTTPStatus.FORBIDDEN` if the role isn't known yet.
         """
-        roles = cast(str | None, self.get("current_user_roles"))
+        roles = cast(str | None, self.get("CurrentUserRoles"))
         if roles is not None and "Owner" not in roles:
             raise InsufficientRoleError(
                 f"Reading archived sessions requires the Owner role on {self.qual_id} "

@@ -7,7 +7,6 @@ from pprint import pformat
 import re
 from typing import Any, ClassVar, TypeVar, cast
 
-from pyzaptec.utils import to_under
 from pyzaptec.zconst import ZCONST
 
 T = TypeVar("T")
@@ -56,7 +55,7 @@ class Redactor:
     ]
 
     # The same fields as attribute names, as returned by asdict()
-    REDACT_ATTRS: ClassVar[set[str]] = {to_under(key) for key in REDACT_KEYS}
+    REDACT_ATTRS: ClassVar[set[str]] = {*REDACT_KEYS}
 
     # Secrets that only some device types have. ZCONST may not know their names.
     DEVICE_SECRETS: ClassVar[dict[int, str]] = {

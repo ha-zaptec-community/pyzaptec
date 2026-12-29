@@ -6,8 +6,6 @@ from collections import UserDict
 import json
 from typing import Any, ClassVar, Literal
 
-from pyzaptec.utils import to_under
-
 type CommandType = Literal[
     "RestartCharger",
     "UpgradeFirmware",
@@ -90,7 +88,7 @@ class ZConst(UserDict):
 
         Contains the same commands as `command_names()`.
         """
-        return {to_under(name): cmdid for cmdid, name in self.command_names(device_type).items()}
+        return {name: cmdid for cmdid, name in self.command_names(device_type).items()}
 
     #
     # DATA EXTRACTION

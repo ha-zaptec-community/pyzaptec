@@ -97,7 +97,7 @@ async def main() -> None:
             for charger in installation.chargers:
                 print(
                     charger.name,
-                    charger.get("charger_operation_mode"),
+                    charger.get("ChargerOperationMode"),
                     charger.is_charging(),
                 )
 
@@ -171,8 +171,8 @@ print(charger.asdict())
 
 Objects inherit `Mapping[str, TValue]`. Attributes returned by the API are
 normalized to snake_case and can be read with `charger["ChargerOperationMode"]`,
-`charger["charger_operation_mode"]`, or `charger.get("charger_operation_mode")`.
-Use `asdict()` to get the normalized attribute dictionary.
+or `charger.get("ChargerOperationMode")`. Use `asdict()` to get the
+normalized attribute dictionary.
 
 ## Polling
 
@@ -240,7 +240,7 @@ for a charger, or 2 and 7 seconds for an installation:
 ```python
 import asyncio
 
-await charger.command("stop_charging_final")
+await charger.command("StopChargingFinal")
 
 previous_delay = 0
 for delay in (2, 7, 15):
@@ -258,10 +258,10 @@ post-command sequence before starting another for the same object.
 Send an approved command name or numeric command ID:
 
 ```python
-await charger.command("stop_charging_final")
-await charger.command("resume_charging")
-await charger.command("restart_charger")
-await charger.command("upgrade_firmware")
+await charger.command("StopChargingFinal")
+await charger.command("ResumeCharging")
+await charger.command("RestartCharger")
+await charger.command("UpgradeFirmware")
 ```
 
 Command names can be given in snake_case or as the API name, such as
@@ -270,14 +270,14 @@ that the charger type supports the command and, for commands with state
 constraints, the locally cached charger state:
 
 ```python
-if charger.is_command_valid("stop_charging_final"):
-    await charger.command("stop_charging_final")
+if charger.is_command_valid("StopChargingFinal"):
+    await charger.command("StopChargingFinal")
 ```
 
 Passing `raise_value_error_if_invalid=True` raises `ValueError` instead of
 returning `False`.
 
-`resume_charging` is only valid when the charger is already paused with a final
+`ResumeCharging` is only valid when the charger is already paused with a final
 stop active. It does not override another cause of a stopped charge, such as a
 zero-current limit or a vehicle schedule.
 
@@ -365,7 +365,7 @@ isn't known yet because the charger hasn't been polled.
 These methods use non-standard or undocumented Zaptec endpoints:
 
 ```python
-await charger.command("authorize_charge")
+await charger.command("AuthorizeCharge")
 await charger.authorize_charge()
 await charger.set_permanent_cable_lock(True)
 await charger.set_hmi_brightness(50)
@@ -436,7 +436,7 @@ when Zaptec returns HTTP 401.
 ```python
 from pyzaptec import ZCONST
 
-command_id = ZCONST.command_ids()["stop_charging_final"]
+command_id = ZCONST.command_ids()["StopChargingFinal"]
 observation_name = ZCONST.observation_names()[507]
 device_types = ZCONST.device_types_list
 ```
@@ -471,7 +471,7 @@ All package-specific exceptions inherit from `ZaptecApiError`:
 from pyzaptec import RequestError, ZaptecApiError
 
 try:
-    await charger.command("restart_charger")
+    await charger.command("RestartCharger")
 except RequestError as err:
     print(err.error_code)
 except ZaptecApiError as err:

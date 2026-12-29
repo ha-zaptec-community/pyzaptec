@@ -225,20 +225,20 @@ def test_command_lookups_per_device_type() -> None:
     assert ZCONST.command_names("Smart")[802] == "ResetPlc"
     assert ZCONST.command_names("Apollo")[802] == "SetPulseInterval"
 
-    assert ZCONST.command_ids("Smart")["reset_plc"] == 802  # noqa: PLR2004
-    assert "reset_plc" not in ZCONST.command_ids("Apollo")
-    assert ZCONST.command_ids()["reset_plc"] == 802  # noqa: PLR2004
+    assert ZCONST.command_ids("Smart")["ResetPlc"] == 802  # noqa: PLR2004
+    assert "ResetPlc" not in ZCONST.command_ids("Apollo")
+    assert ZCONST.command_ids()["ResetPlc"] == 802  # noqa: PLR2004
 
 
 @pytest.mark.parametrize("device_type", [None, "Smart", "Apollo"])
 def test_command_ids_has_the_documented_commands(device_type: str | None) -> None:
     """The commands in Zaptec's API documentation exist on every charger type."""
     expected = {
-        "restart_charger": 102,
-        "upgrade_firmware": 200,
-        "stop_charging_final": 506,
-        "resume_charging": 507,
-        "deauthorize_and_stop": 10001,
+        "RestartCharger": 102,
+        "UpgradeFirmware": 200,
+        "StopChargingFinal": 506,
+        "ResumeCharging": 507,
+        "DeauthorizeAndStop": 10001,
     }
     assert expected.items() <= ZCONST.command_ids(device_type).items()
 
