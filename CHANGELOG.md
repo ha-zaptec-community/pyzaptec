@@ -41,6 +41,8 @@
   Zaptec Sense PIN code (#17).
 - **patch**: Redact new sensitive values in the stream log, and fields given by
   attribute name, as in `asdict()` (#17).
+- **patch**: Redacted numbers of up to 6 digits, such as PINs, are no longer
+  replaced inside longer numbers or words (#17).
 
 ## 0.8.9
 

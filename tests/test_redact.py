@@ -216,6 +216,9 @@ def test_redact_statelist_redacts_device_specific_secrets(
         "ocpp_native_authorization_key",
         "pin",
         "property_ocpp_password",
+        # Names of observations that are missing from the constants
+        "StateId 863",
+        "state_id 1140",
     ],
 )
 def test_secret_fields_are_redacted(redactor: Redactor, key: str) -> None:
@@ -223,3 +226,30 @@ def test_secret_fields_are_redacted(redactor: Redactor, key: str) -> None:
     out = redactor({"Active": "my_value", key: "my_secret"})
     assert out["Active"] == "my_value"
     assert "my_secret" not in str(out)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("51234.5", "51234.5"),
+        ("0.1234", "0.1234"),
+        ("1234.5", "1234.5"),
+        ("12:34:56.123456Z", "12:34:56.123456Z"),
+        ("a1234b", "a1234b"),
+        ("PIN: 1234.", "PIN: <PIN>."),
+        ('{"PinCode":"1234"}', '{"PinCode":"<PIN>"}'),
+        ("/api/1234/x", "/api/<PIN>/x"),
+    ],
+)
+def test_short_number_is_only_redacted_on_its_own(
+    redactor: Redactor, text: str, expected: str
+) -> None:
+    """A PIN is not replaced inside a longer number or word."""
+    redactor.add("1234", replace_by="<PIN>")
+    assert redactor(text) == expected
+
+
+def test_long_secret_is_redacted_inside_text(redactor: Redactor) -> None:
+    """Longer secrets are replaced everywhere, also when they are digits only."""
+    redactor.add("12345678", replace_by="<ID>")
+    assert redactor("x12345678y") == "x<ID>y"

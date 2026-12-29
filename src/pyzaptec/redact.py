@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pprint import pformat
+import re
 from typing import Any, ClassVar, TypeVar, cast
 
 from pyzaptec.utils import to_under
@@ -62,6 +63,11 @@ class Redactor:
         863: "OcppNativeAuthorizationKey",
         1140: "PinCode",
     }
+    # The names that state_to_attrs() gives them if ZCONST doesn't know them
+    REDACT_ATTRS |= {f"{key} {i}" for i in DEVICE_SECRETS for key in ("StateId", "state_id")}
+
+    # Numbers up to this length, such as PINs, are not redacted inside other values
+    SHORT_NUMBER: ClassVar[int] = 6
 
     # Never redact these words
     NEVER_REDACT: ClassVar[list] = [
@@ -172,7 +178,11 @@ class Redactor:
             for k, v in self.redacts.items():
                 # This extra isinstance check is needed to keep type checker happy
                 if isinstance(obj, str) and isinstance(k, str) and k in obj:
-                    obj = cast(T, obj.replace(k, v))
+                    if k.isdecimal() and len(k) <= self.SHORT_NUMBER:
+                        pattern = rf"(?<!\w)(?<!\d\.){k}(?!\w|\.\d)"
+                        obj = cast(T, v.join(re.split(pattern, obj)))
+                    else:
+                        obj = cast(T, obj.replace(k, v))
 
         return obj
 
