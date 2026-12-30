@@ -61,7 +61,7 @@ def mc_nbfx_decoder(msg: bytes) -> list[dict[str, str]]:
             length = prod.send(1)[0]
         return prod.send(length).decode("utf-8")
 
-    def frame_decoder() -> Generator[tuple[int, str | None]]:
+    def frame_decoder() -> Generator[tuple[int, str]]:
         """Decode the stream."""
         while True:
             try:
@@ -77,11 +77,11 @@ def mc_nbfx_decoder(msg: bytes) -> list[dict[str, str]]:
             ):
                 yield record_type, read_string(record_type)
             elif record_type == END_ELEMENT:
-                yield record_type, None
+                yield record_type, ""
             else:
                 raise AttributeError(f"Unknown record type {hex(record_type)}")
 
-    root = []
+    root: list[dict[str, str]] = []
     frame = frame_decoder()
     while True:
         try:
