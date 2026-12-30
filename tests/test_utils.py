@@ -2,7 +2,7 @@
 
 import pytest
 
-from pyzaptec.utils import data_producer, get_ocmf_max_reader_value, mc_nbfx_decoder, to_under
+from pyzaptec.utils import data_producer, get_ocmf_max_reader_value, mc_nbfx_decoder
 
 
 def test_utils_data_producer() -> None:
@@ -123,16 +123,3 @@ def test_utils_mc_nbfx_decoder_example2() -> None:
 
     result = mc_nbfx_decoder(nbfx_message)
     assert result == expected_output, f"Expected {expected_output}, got {result}"
-
-
-def test_utils_to_under() -> None:
-    """Test the to_under function."""
-    assert to_under("HelloWorld") == "hello_world"
-    assert to_under("helloWorld") == "hello_world"
-    assert to_under("Hello") == "hello"
-    assert to_under("H") == "h"
-    assert to_under("") == ""
-    assert to_under("ThisIsATest") == "this_is_a_test"
-    assert to_under("already_under") == "already_under"
-    assert to_under("with123Numbers") == "with123_numbers"
-    assert to_under("with_Special$Chars!") == "with_special$chars!"

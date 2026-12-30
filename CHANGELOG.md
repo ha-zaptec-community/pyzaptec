@@ -54,6 +54,9 @@
   attribute name, as in `asdict()` (#17).
 - **patch**: Redacted numbers of up to 6 digits, such as PINs, are no longer
   replaced inside longer numbers or words (#17).
+- **major / breaking**: Use Zaptec's PascalCase for all attributes and commands.
+  Remove the usage of snake_case attributes and the `to_under()` converter.
+  This breaks existing clients. (#24)
 
 ## 0.8.9
 

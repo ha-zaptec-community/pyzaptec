@@ -3,20 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-import re
-
-# Precompile the patterns for performance
-RE_TO_UNDER1 = re.compile(r"([A-Z]+)([A-Z][a-z])")
-RE_TO_UNDER2 = re.compile(r"([a-z\d])([A-Z])")
-
-
-def to_under(word: str) -> str:
-    """Convert TurnOnThisButton to turn_on_this_button."""
-    # Ripped from inflection
-    word = RE_TO_UNDER1.sub(r"\1_\2", word)
-    word = RE_TO_UNDER2.sub(r"\1_\2", word)
-    word = word.replace("-", "_")
-    return word.lower()
 
 
 # This Generator[] cannot be shortened to the new 3.13 style, since it use
