@@ -33,7 +33,7 @@
 - **patch**: The tests also run in the dev container shared with the
   integration (#23).
 - **patch**: Tests that need a Zaptec login are skipped by default. Use
-  `pytest --api` to run them (#27).
+  `pytest --api` to run them (#28).
 - **patch**: Fix all mypy errors. CI now fails on new ones (#25).
 - **minor**: Add `Charger.get_archived_sessions()` to iterate over completed
   charge sessions. Requires the Owner role (#12).
