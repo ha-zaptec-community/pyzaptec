@@ -54,17 +54,26 @@ uv sync --extra dev
 
 ## Test and lint
 
-Run all tests:
+Run the tests:
 
 ```bash
 ./scripts/test
 ```
 
-Skip tests that require live Zaptec credentials:
+Tests that log in to Zaptec are skipped by default. To include them, set
+`ZAPTEC_USERNAME` and `ZAPTEC_PASSWORD` and use `--api`:
 
 ```bash
-./scripts/test --skip-api
+./scripts/test --api
 ```
+
+The credentials can also be read from a `.env` file, which git ignores:
+
+```bash
+uv run --env-file .env pytest --api
+```
+
+CI doesn't run these tests, so run them before each release.
 
 Run linting and formatting:
 
