@@ -21,6 +21,9 @@ Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
 
+# Local credentials
+.env
+
 # Python virtual environments
 venv*/
 .venv*/

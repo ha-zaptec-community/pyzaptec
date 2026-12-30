@@ -37,7 +37,7 @@ async def test_api(zaptec_username: str, zaptec_password: str) -> None:
     """
     Test the Zaptec API.
 
-    Does not run when testing in Github actions, since it requires login credentials.
+    Only runs with --api, since it requires login credentials.
     """
 
     logging.basicConfig(level=logging.DEBUG)
@@ -60,7 +60,7 @@ async def test_api(zaptec_username: str, zaptec_password: str) -> None:
 
 @pytest.mark.asyncio
 async def test_get_archived_sessions_live(zaptec_username: str, zaptec_password: str) -> None:
-    """Fetch a real archived session (manual, skipped in CI).
+    """Fetch a real archived session (only runs with --api).
 
     A 403 here means the account lacks the Owner role this endpoint requires -
     expected, not a bug.
