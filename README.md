@@ -445,7 +445,7 @@ Some IDs have a different meaning per charger type. Pass the device type to get
 the names for a specific charger:
 
 ```python
-names = ZCONST.observation_names(charger["device_type"])
+names = ZCONST.observation_names(charger["DeviceType"])
 ```
 
 The constants contain API enums, observation and setting IDs, command mappings,

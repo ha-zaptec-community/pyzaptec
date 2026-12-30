@@ -623,7 +623,7 @@ class Installation(ZaptecBase):
             )
 
         try:
-            max_current = float(self.get("max_current", DEFAULT_MAX_CURRENT))
+            max_current = float(self.get("MaxCurrent", DEFAULT_MAX_CURRENT))
         except TypeError, ValueError:
             max_current = DEFAULT_MAX_CURRENT
         # Make sure the arguments and values are valid
@@ -793,7 +793,7 @@ class Charger(ZaptecBase):
         """Check if the charger type supports the command and its state allows it."""
 
         # Provided by pyzaptec, so it's missing from Zaptec's command list
-        if command in ("authorize_charge", "AuthorizeCharge"):
+        if command == "AuthorizeCharge":
             return True
 
         # Accept numeric ids and API names too, such as StopChargingFinal

@@ -1037,7 +1037,7 @@ def test_is_command_valid_accepts_supported_command(
     assert pro.is_command_valid(command) is True
 
 
-@pytest.mark.parametrize("command", ["authorize_charge", "AuthorizeCharge"])
+@pytest.mark.parametrize("command", ["AuthorizeCharge"])
 def test_is_command_valid_accepts_authorize_charge(
     monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
@@ -1060,7 +1060,7 @@ def test_is_command_valid_accepts_authorize_charge(
 async def test_command_state_check_applies_to_all_command_forms(
     monkeypatch: pytest.MonkeyPatch, command: str | int, command_id: int
 ) -> None:
-    """The state check applies to snake_case names, API names and numeric ids."""
+    """The state check applies to names and numeric ids."""
     monkeypatch.setitem(ZCONST, "Commands", {"StopChargingFinal": 506, "ResumeCharging": 507})
     charger, session = _charger_with_session([FakeResponse(HTTPStatus.OK, json_data={})])
 
