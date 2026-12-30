@@ -84,7 +84,7 @@ class ZConst(UserDict):
         return {v: k for k, v in commands.items()}
 
     def command_ids(self, device_type: str | int | None = None) -> dict[str, int]:
-        """Return a mapping of snake_case command name to id.
+        """Return a mapping of command names to id.
 
         Contains the same commands as `command_names()`.
         """

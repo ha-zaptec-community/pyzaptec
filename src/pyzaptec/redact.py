@@ -63,7 +63,7 @@ class Redactor:
         1140: "PinCode",
     }
     # The names that state_to_attrs() gives them if ZCONST doesn't know them
-    REDACT_ATTRS |= {f"{key} {i}" for i in DEVICE_SECRETS for key in ("StateId", "state_id")}
+    REDACT_ATTRS |= {f"{key} {i}" for i in DEVICE_SECRETS for key in ("StateId",)}
 
     # Numbers up to this length, such as PINs, are not redacted inside other values
     SHORT_NUMBER: ClassVar[int] = 6

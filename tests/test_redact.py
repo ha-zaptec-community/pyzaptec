@@ -216,7 +216,7 @@ def test_redact_statelist_redacts_device_specific_secrets(
         "WebhooksAuthPayload",
         # Names of observations that are missing from the constants
         "StateId 863",
-        "state_id 1140",
+        "StateId 1140",
     ],
 )
 def test_secret_fields_are_redacted(redactor: Redactor, key: str) -> None:
