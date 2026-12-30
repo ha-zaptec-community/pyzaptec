@@ -69,9 +69,6 @@ exclude_lines = [
 files = [
     "src",
 ]
-mypy_path = [
-    "src",
-]
 strict = false
 exclude_gitignore = true
 show_column_numbers = true
