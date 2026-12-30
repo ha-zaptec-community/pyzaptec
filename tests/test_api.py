@@ -634,7 +634,7 @@ def test_state_to_attrs_duplicate_last_wins() -> None:
 
 
 def test_set_attributes_applies_type_conversion() -> None:
-    """Known attributes are converted per ATTR_TYPES; keys become snake_case."""
+    """Known attributes are converted per ATTR_TYPES."""
     chg = Charger(
         {"ChargerMaxCurrent": "16", "IsOnline": "true", "Name": "Garage"}, _fake_owner()
     )

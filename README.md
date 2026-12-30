@@ -169,10 +169,10 @@ print(charger.is_charging())
 print(charger.asdict())
 ```
 
-Objects inherit `Mapping[str, TValue]`. Attributes returned by the API are
-normalized to snake_case and can be read with `charger["ChargerOperationMode"]`,
-or `charger.get("ChargerOperationMode")`. Use `asdict()` to get the
-normalized attribute dictionary.
+Objects inherit `Mapping[str, TValue]`. Attributes returned by the API
+can be read with `charger["ChargerOperationMode"]`, or
+`charger.get("ChargerOperationMode")`. Use `asdict()` to get the attribute
+dictionary.
 
 ## Polling
 
@@ -264,10 +264,9 @@ await charger.command("RestartCharger")
 await charger.command("UpgradeFirmware")
 ```
 
-Command names can be given in snake_case or as the API name, such as
-`StopChargingFinal`. `is_command_valid()` accepts the same commands. It checks
-that the charger type supports the command and, for commands with state
-constraints, the locally cached charger state:
+Command use the Zaptec name, such as `StopChargingFinal`. `is_command_valid()`
+accepts the same commands. It checks that the charger type supports the command
+and, for commands with state constraints, the locally cached charger state:
 
 ```python
 if charger.is_command_valid("StopChargingFinal"):
